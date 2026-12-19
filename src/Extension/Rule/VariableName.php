@@ -63,6 +63,10 @@ abstract class VariableName implements Rule
     {
         $file = $context->file;
         $scope = $context->node;
+        if (NodeKind::Method === $scope->kind && Nodes::inAnonymousClass($file, $scope)) {
+            return;
+        }
+
         $seen = [];
         foreach ($this->candidates($file, $scope) as $variable) {
             $name = substr($file->getText($variable), 1);
@@ -72,7 +76,8 @@ abstract class VariableName implements Rule
             }
 
             $seen[$name] = true;
-            if (!$allowed) {
+            // An anonymous class's property counts in the method around it, but is reported as a property.
+            if (!$allowed && (NodeKind::Property === $scope->kind || !$this->isProperty($file, $variable, $scope))) {
                 $context->report(Issue::new($this->message($name), $variable->span));
             }
         }
@@ -106,21 +111,37 @@ abstract class VariableName implements Rule
         return [...$parameters, ...$variables];
     }
 
+    private function isProperty(SourceFile $file, Node $variable, Node $scope): bool
+    {
+        foreach ($file->getAncestors($variable) as $ancestor) {
+            if ($ancestor->id === $scope->id || NodeKind::Method === $ancestor->kind) {
+                return false;
+            }
+
+            if (NodeKind::Property === $ancestor->kind) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /**
-     * @return bool|null whether PHPMD allows a short name there; null when a nested method, function or class has it
+     * @return bool|null whether PHPMD allows a short name there; null when a nested function or named
+     *                   class has it (an anonymous class and its methods belong to the method around them)
      */
     private function allowance(SourceFile $file, Node $variable, Node $scope): ?bool
     {
         $allowed = false;
         $operand = true;
         $child = $variable;
+        if (!Nodes::belongsTo($file, $variable, $scope)) {
+            return null;
+        }
+
         foreach ($file->getAncestors($variable) as $ancestor) {
             if ($ancestor->id === $scope->id) {
                 return $allowed;
-            }
-
-            if (NodeKind::Method === $ancestor->kind || NodeKind::Function === $ancestor->kind || NodeKind::AnonymousClass === $ancestor->kind) {
-                return null;
             }
 
             if (\in_array($ancestor->kind, self::MEMBER_ACCESSES, true)) {

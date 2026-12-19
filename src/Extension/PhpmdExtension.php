@@ -13,6 +13,7 @@ use MagoMigrate\Extension\Rule\ExcessivePublicCount;
 use MagoMigrate\Extension\Rule\ExitExpression;
 use MagoMigrate\Extension\Rule\LongClassName;
 use MagoMigrate\Extension\Rule\LongVariable;
+use MagoMigrate\Extension\Rule\NPathComplexity;
 use MagoMigrate\Extension\Rule\ShortClassName;
 use MagoMigrate\Extension\Rule\ShortMethodName;
 use MagoMigrate\Extension\Rule\ShortVariable;
@@ -43,6 +44,7 @@ final class PhpmdExtension
         'ExitExpression' => ExitExpression::CODE,
         'LongClassName' => LongClassName::CODE,
         'LongVariable' => LongVariable::CODE,
+        'NPathComplexity' => NPathComplexity::CODE,
         'ShortClassName' => ShortClassName::CODE,
         'ShortMethodName' => ShortMethodName::CODE,
         'ShortVariable' => ShortVariable::CODE,
@@ -88,6 +90,7 @@ final class PhpmdExtension
             'ExitExpression' => new ExitExpression(),
             'LongClassName' => new LongClassName($rule->intProperty('maximum'), self::list($rule->property('subtract-prefixes')), self::list($rule->property('subtract-suffixes'))),
             'LongVariable' => new LongVariable($rule->intProperty('maximum'), self::list($rule->property('subtract-prefixes')), self::list($rule->property('subtract-suffixes'))),
+            'NPathComplexity' => new NPathComplexity($rule->intProperty('minimum')),
             'ShortClassName' => new ShortClassName($rule->intProperty('minimum'), self::list($rule->property('exceptions'))),
             // PHPMD splits these exceptions without trimming them.
             'ShortMethodName' => new ShortMethodName($rule->intProperty('minimum'), explode(',', $rule->property('exceptions'))),

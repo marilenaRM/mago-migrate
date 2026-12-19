@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace MagoMigrate\Tests\Phpmd;
 
+use MagoMigrate\Extension\PhpmdExtension;
 use MagoMigrate\Mapping\Status;
 use MagoMigrate\Mapping\Translation;
 use MagoMigrate\Parity\Comparison;
+use MagoMigrate\Parity\Finding;
 use MagoMigrate\Parity\MagoRunner;
 use MagoMigrate\Parity\ParityChecker;
 use MagoMigrate\Parity\PhpmdRunner;
-use MagoMigrate\Extension\PhpmdExtension;
 use MagoMigrate\Phpmd\Catalogue;
 use MagoMigrate\Phpmd\PhpmdMigrator;
 use MagoMigrate\Phpmd\RulesetReader;
@@ -99,6 +100,21 @@ final class FixtureParityTest extends TestCase
 
         self::assertNotSame([], $comparisons[0]->matched, 'The rule reports nothing on its own.');
         self::assertTrue($comparisons[0]->isIdentical(), 'The rule reports something else on its own.');
+        // The extension writes PHPMD's own messages: the parity matches findings by place, so check the words too.
+        self::assertSame(self::messages($comparisons[0]->matched), self::messages($comparisons[0]->matchedMago));
+    }
+
+    /**
+     * @param list<Finding> $findings
+     *
+     * @return list<string>
+     */
+    private static function messages(array $findings): array
+    {
+        $messages = array_map(static fn (Finding $finding): string => basename($finding->file).' '.$finding->message, $findings);
+        sort($messages);
+
+        return $messages;
     }
 
     /**

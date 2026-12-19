@@ -35,7 +35,7 @@ final class CountInLoopExpression implements Rule
     {
         $file = $context->file;
         $class = $context->node;
-        $namespace = $this->namespace($file, $class);
+        $namespace = Nodes::namespaceAt($file, $class->span->start);
         foreach (Nodes::within($file, $class, NodeKind::For, NodeKind::While, NodeKind::DoWhile) as $loop) {
             if (!$this->inMethodOf($file, $loop, $class)) {
                 continue;
@@ -106,16 +106,5 @@ final class CountInLoopExpression implements Rule
         $function = ltrim($file->getText($name), '\\');
 
         return \in_array($function, self::FUNCTIONS, true) ? $function : null;
-    }
-
-    /** Mago sends the class without its namespace: the last namespace declared before it. */
-    private function namespace(SourceFile $file, Node $class): string
-    {
-        $before = substr($file->contents, 0, $class->span->start);
-        if (0 === preg_match_all('/^\s*namespace\s+([\w\\\\]+)\s*[;{]/m', $before, $matches)) {
-            return '';
-        }
-
-        return (string) end($matches[1]);
     }
 }

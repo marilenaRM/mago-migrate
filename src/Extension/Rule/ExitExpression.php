@@ -29,6 +29,9 @@ final class ExitExpression implements Rule
     {
         $file = $context->file;
         $scope = $context->node;
+        if (Nodes::inAnonymousClass($file, $scope)) {
+            return;
+        }
         foreach (Nodes::within($file, $scope, NodeKind::ExitConstruct, NodeKind::DieConstruct) as $exit) {
             if (Nodes::belongsTo($file, $exit, $scope)) {
                 $context->report(Issue::new(\sprintf('The %s %s() contains an exit expression.', Scope::kind($scope), Scope::name($file, $scope)), $exit->span));

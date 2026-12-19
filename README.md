@@ -49,19 +49,19 @@ Every migrated rule is enabled, some Mago rules being off by default, and set to
 since PHPMD fails on any violation. The parity run lints the whole project with the generated
 configuration, as `mago lint` will run it.
 
-On PHPMD's six built-in rulesets: 24 equivalent, 16 approximate, 5 missing. Run
+On PHPMD's six built-in rulesets: 25 equivalent, 16 approximate, 4 missing. Run
 `bin/mago-migrate phpmd cleancode,codesize,controversial,design,naming,unusedcode --report=/tmp/r.md`
 for the table.
 
 ## PHPMD rules as a Mago extension
 
-Mago has no check for twelve of PHPMD's rules, so `mago-migrate` ships them as PHP rules of a Mago
+Mago has no check for thirteen of PHPMD's rules, so `mago-migrate` ships them as PHP rules of a Mago
 extension, `bin/phpmd-extension`:
 
 - naming: `ShortVariable`, `LongVariable`, `ShortMethodName`, `ShortClassName`, `LongClassName`,
   `BooleanGetMethodName`;
-- design and size: `StaticAccess`, `ExitExpression`, `CountInLoopExpression`, `ExcessiveClassLength`,
-  `ExcessivePublicCount`, `TooManyPublicMethods`.
+- design and size: `StaticAccess`, `ExitExpression`, `CountInLoopExpression`, `NPathComplexity`,
+  `ExcessiveClassLength`, `ExcessivePublicCount`, `TooManyPublicMethods`.
 
 When a ruleset uses one of them, the generated `mago.toml` starts that worker:
 
@@ -79,12 +79,19 @@ The rules follow PHPMD's own logic, read from its source, quirks included. For e
 `Foo::create()->run()` is not a static access. A short variable first seen in a `catch`, a method call's
 arguments or a `for` initialisation is never reported in that method. `CountInLoopExpression` only
 looks at a loop's condition, in class methods. `BooleanGetMethodName` reads the `@return` docblock, not
-the native return type. `ExcessiveClassLength` with `ignore-whitespace` is left approximate: PHPMD's
-count of executable lines is not reproduced.
+the native return type. `NPathComplexity` follows PDepend's own count, which a ternary's condition
+changes depending on parentheses. An anonymous class belongs to the method around it: its code counts
+there, and its methods are not checked on their own. `StaticAccess` names the class as PDepend does,
+with a leading backslash when it is imported or written fully qualified. `ExcessiveClassLength` with
+`ignore-whitespace` is left approximate: PHPMD's count of executable lines is not reproduced.
+
+Like PHPMD, the worker restarts PHP without Xdebug when it is loaded: Xdebug slows the rules down and
+caps how deep they can recurse.
 
 They run in PHP, so they cost more than Mago's own rules, though far less than PHPMD. On Kimai, with
-the twelve rules at their defaults: PHPMD about 12 s, Mago without the extension about 90 ms, with it
-about 1 s. Each rule alone adds 0.1 to 0.35 s to Mago's own time.
+the thirteen rules at their defaults: PHPMD about 14 s, Mago without the extension about 90 ms, with it
+about 1 s. `NPathComplexity` alone, the most costly as it walks every method whole: PHPMD about 10.5 s,
+Mago with the extension about 0.6 s.
 
 Writing such a rule, three things matter:
 
@@ -92,6 +99,11 @@ Writing such a rule, three things matter:
   rule that needs to know which method or class a node is in targets that method or class and looks
   down from it. A rule targeting the call itself found nothing on its own, and only worked when
   another rule made Mago send the whole method. The test suite runs each rule alone for that reason.
+  `SourceFile::getNodes()` only holds the nodes Mago sent, so a namespace declaration is never there:
+  the extension reads namespaces from PHP's tokens.
+- The parity run matches findings by place, not by message. The test suite also compares the
+  messages of each extension rule with PHPMD's: that is how a wrong class name in `StaticAccess`
+  messages showed up.
 - Most of the cost is the PHP code walking the nodes, not the protocol. Read the nodes of a kind from
   Mago's index (`SourceFile::getNodes()`) instead of walking every node: `ShortVariable` went from
   1.3 s to 0.3 s that way.
@@ -107,9 +119,11 @@ All six built-in rulesets with their defaults, findings matched by file and line
 class they are reported on, as the two tools disagree on where a method starts):
 
 - `ExcessiveMethodLength`, `TooManyFields`, `ErrorControlOperator`: identical.
-- The twelve extension rules: identical, among them `StaticAccess` (198), `ShortVariable` (287),
-  `LongVariable` (67), `TooManyPublicMethods` (22). The parity run drops PHPMD's duplicate variable
-  name findings in traits, and matches the findings PHPMD reports on line 0 by file and message.
+- The thirteen extension rules: identical, messages included, among them `StaticAccess` (198),
+  `ShortVariable` (287), `NPathComplexity` (106), `LongVariable` (67), `TooManyPublicMethods` (22).
+  With its threshold at 1, `NPathComplexity` gives the same count as PHPMD for all 4854 methods. The
+  parity run drops PHPMD's duplicate variable name findings in traits, and matches the findings PHPMD
+  reports on line 0 by file and message.
 - `IfStatementAssignment`: PHPMD 84, Mago 1. Mago only reports an assignment that is the whole
   condition, not one nested in it such as `null === ($meta = $activity->getMetaField($name))`.
 - `UnusedFormalParameter`: 92 reported by PHPMD only, all parameters a method keeps because it

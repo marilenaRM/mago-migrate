@@ -6,7 +6,8 @@
     "require": {
         "php": ">=8.3",
         "ext-dom": "*",
-        "carthage-software/mago": "^1.67"
+        "carthage-software/mago": "^1.67",
+        "composer/xdebug-handler": "^3.0"
     },
     "require-dev": {
         "phpmd/phpmd": "^2.15",

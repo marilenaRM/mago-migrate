@@ -50,6 +50,9 @@ final class StaticAccess implements Rule
     {
         $file = $context->file;
         $scope = $context->node;
+        if (Nodes::inAnonymousClass($file, $scope)) {
+            return;
+        }
         foreach (Nodes::within($file, $scope, NodeKind::StaticMethodCall, NodeKind::StaticMethodPartialApplication) as $call) {
             if (Nodes::belongsTo($file, $call, $scope) && null !== $name = $this->reportedClass($file, $call)) {
                 $context->report(Issue::new(\sprintf("Avoid using static access to class '%s' in %s '%s'.", $name, Scope::kind($scope), Scope::name($file, $scope)), $call->span));
@@ -74,7 +77,24 @@ final class StaticAccess implements Rule
             return null;
         }
 
-        return $name;
+        return $this->displayed($file, $identifier, $name);
+    }
+
+    /**
+     * The class as PDepend names it: as written when fully qualified, with a leading backslash when
+     * imported, relative to the namespace otherwise.
+     */
+    private function displayed(SourceFile $file, Node $identifier, string $resolved): string
+    {
+        $written = $file->getText($identifier);
+        if (str_starts_with($written, '\\')) {
+            return $written;
+        }
+
+        // Mago reads `namespace\Foo` as imported; PDepend, as relative to the namespace.
+        $imported = true === $file->getResolvedName($identifier)?->imported && 0 !== stripos($written, 'namespace\\');
+
+        return $imported ? '\\'.$resolved : $resolved;
     }
 
     /** PHPMD reads `Foo::create()->run()` as one member chain whose first element is not the class. */
