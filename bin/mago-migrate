@@ -1,0 +1,141 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use MagoMigrate\Mago\ConfigWriter;
+use MagoMigrate\Parity\MagoRunner;
+use MagoMigrate\Parity\ParityChecker;
+use MagoMigrate\Parity\PhpmdRunner;
+use MagoMigrate\Phpmd\PhpmdMigrator;
+use MagoMigrate\Report\MarkdownReport;
+
+foreach ([__DIR__.'/../vendor/autoload.php', __DIR__.'/../../../autoload.php'] as $autoload) {
+    if (is_file($autoload)) {
+        require $autoload;
+
+        break;
+    }
+}
+
+const USAGE = <<<'TXT'
+    Usage:
+      mago-migrate phpmd <ruleset> [--path=src]... [--include=vendor]... [--output=mago.toml] [--report=MIGRATION.md]
+          Translate a PHPMD ruleset (a file, or built-in names such as cleancode,codesize).
+          Without --output, the mago.toml is printed.
+
+      mago-migrate parity phpmd <ruleset> --path=src... [--include=vendor]... [--workspace=.] [--phpmd=bin] [--mago=bin] [--report=PARITY.md]
+          Run PHPMD and Mago with the translated configuration on the same files and
+          compare their findings, rule by rule. Paths are relative to the workspace.
+          Mago reads the workspace's vendor directory for its types unless --include is given:
+          without it, it cannot tell a method overriding a vendor class.
+
+    TXT;
+
+/**
+ * @param list<string> $arguments
+ *
+ * @return array{list<string>, array<string, list<string>>}
+ */
+function parseArguments(array $arguments): array
+{
+    $positional = [];
+    $options = [];
+    foreach ($arguments as $argument) {
+        if (1 === preg_match('/^--([a-z-]+)=(.*)$/', $argument, $matches)) {
+            $options[$matches[1]][] = $matches[2];
+        } else {
+            $positional[] = $argument;
+        }
+    }
+
+    return [$positional, $options];
+}
+
+/**
+ * @param array<string, list<string>> $options
+ */
+function option(array $options, string $name, ?string $default = null): ?string
+{
+    return [] === ($options[$name] ?? []) ? $default : $options[$name][array_key_last($options[$name])];
+}
+
+function binary(string $workspace, string $name): string
+{
+    foreach ([$workspace.'/vendor/bin/'.$name, __DIR__.'/../vendor/bin/'.$name] as $candidate) {
+        if (is_file($candidate)) {
+            return $candidate;
+        }
+    }
+
+    throw new RuntimeException(sprintf('No %s binary found; pass --%s=path/to/%1$s.', $name, $name));
+}
+
+/**
+ * Tools run inside the workspace: a path given on the command line is resolved before.
+ */
+function executable(?string $path): ?string
+{
+    if (null === $path) {
+        return null;
+    }
+
+    return realpath($path) ?: throw new InvalidArgumentException(sprintf('%s does not exist.', $path));
+}
+
+function output(?string $file, string $content): void
+{
+    if (null === $file) {
+        echo $content;
+
+        return;
+    }
+
+    if (false === @file_put_contents($file, $content)) {
+        throw new RuntimeException(sprintf('Cannot write %s.', $file));
+    }
+    fwrite(STDERR, sprintf("Wrote %s\n", $file));
+}
+
+[$positional, $options] = parseArguments(array_slice($argv, 1));
+
+try {
+    $migrator = new PhpmdMigrator();
+    $paths = $options['path'] ?? [];
+
+    switch (true) {
+        case 2 === count($positional) && 'phpmd' === $positional[0]:
+            $migration = $migrator->migrate($positional[1], $paths, $options['include'] ?? []);
+            output(option($options, 'output'), (new ConfigWriter())->write($migration));
+            if (null !== $report = option($options, 'report')) {
+                output($report, (new MarkdownReport())->render($migration));
+            }
+
+            exit(0);
+
+        case 3 === count($positional) && ['parity', 'phpmd'] === array_slice($positional, 0, 2):
+            if ([] === $paths) {
+                throw new InvalidArgumentException('parity needs at least one --path.');
+            }
+            $workspace = realpath(option($options, 'workspace', '.') ?? '.') ?: throw new InvalidArgumentException('The workspace does not exist.');
+            $ruleset = is_file($positional[2]) ? (string) realpath($positional[2]) : $positional[2];
+            $includes = $options['include'] ?? (is_dir($workspace.'/vendor') ? ['vendor'] : []);
+            $migration = $migrator->migrate($ruleset, $paths, $includes);
+            $checker = new ParityChecker(
+                new PhpmdRunner(executable(option($options, 'phpmd')) ?? binary($workspace, 'phpmd')),
+                new MagoRunner(executable(option($options, 'mago')) ?? binary($workspace, 'mago')),
+            );
+            output(option($options, 'report'), (new MarkdownReport())->render($migration, $checker->check($migration, $ruleset, $workspace, $paths)));
+
+            exit(0);
+
+        default:
+            fwrite(STDERR, USAGE);
+
+            exit(64);
+    }
+} catch (Throwable $exception) {
+    fwrite(STDERR, $exception->getMessage()."\n");
+
+    exit(1);
+}
