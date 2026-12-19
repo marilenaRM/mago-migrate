@@ -10,8 +10,7 @@ namespace MagoMigrate\Mapping;
 final readonly class Translation
 {
     /**
-     * @param string|null                                    $lintRule         the `mago lint` rule that takes over, if any
-     * @param array<string, bool|int|float|string|list<string>> $lintOptions   options of that rule in mago.toml
+     * @param array<string, array<string, bool|int|float|string|list<string>>> $lintRules the `mago lint` rules that take over, with their mago.toml options
      * @param list<string>                                   $analyzerCodes    the `mago analyze` issue codes that take over
      * @param array<string, bool>                            $analyzerSettings [analyzer] settings those codes need
      * @param list<string>                                   $notes
@@ -19,8 +18,7 @@ final readonly class Translation
     public function __construct(
         public string $sourceRule,
         public Status $status,
-        public ?string $lintRule = null,
-        public array $lintOptions = [],
+        public array $lintRules = [],
         public array $analyzerCodes = [],
         public array $analyzerSettings = [],
         public array $notes = [],
@@ -37,6 +35,6 @@ final readonly class Translation
      */
     public function magoCodes(): array
     {
-        return null === $this->lintRule ? $this->analyzerCodes : [$this->lintRule, ...$this->analyzerCodes];
+        return [...array_keys($this->lintRules), ...$this->analyzerCodes];
     }
 }

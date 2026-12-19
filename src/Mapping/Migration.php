@@ -37,8 +37,8 @@ final readonly class Migration
     {
         $rules = [];
         foreach ($this->translations as $translation) {
-            if (null !== $translation->lintRule) {
-                $rules[$translation->lintRule] = [...$rules[$translation->lintRule] ?? [], ...$translation->lintOptions];
+            foreach ($translation->lintRules as $rule => $options) {
+                $rules[$rule] = [...$rules[$rule] ?? [], ...$options];
             }
         }
 

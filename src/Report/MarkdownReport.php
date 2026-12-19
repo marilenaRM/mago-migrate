@@ -118,10 +118,14 @@ final class MarkdownReport
 
     private function target(Translation $translation): string
     {
-        if (null !== $translation->lintRule) {
-            $options = array_diff_key($translation->lintOptions, ['level' => true]);
+        if ([] !== $translation->lintRules) {
+            $targets = [];
+            foreach ($translation->lintRules as $rule => $options) {
+                $options = array_diff_key($options, ['level' => true]);
+                $targets[] = '`lint:'.$rule.'`'.([] === $options ? '' : ' '.$this->options($options));
+            }
 
-            return '`lint:'.$translation->lintRule.'`'.([] === $options ? '' : ' '.$this->options($options));
+            return implode(', ', $targets);
         }
 
         if ([] !== $translation->analyzerCodes) {

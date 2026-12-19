@@ -47,7 +47,7 @@ it, so PHPMD's `reportLevel = 10` becomes Mago's `method-threshold = 9`.
 
 Every migrated rule is set to the `Error` level, since PHPMD fails on any violation.
 
-On PHPMD's six built-in rulesets: 12 equivalent, 15 approximate, 18 missing. Run
+On PHPMD's six built-in rulesets: 12 equivalent, 16 approximate, 17 missing. Run
 `bin/mago-migrate phpmd cleancode,codesize,controversial,design,naming,unusedcode --report=/tmp/r.md`
 for the table.
 

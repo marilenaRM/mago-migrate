@@ -39,8 +39,7 @@ final class PhpmdMapping
         return new Translation(
             $translation->sourceRule,
             Status::Approximate,
-            $translation->lintRule,
-            $translation->lintOptions,
+            $translation->lintRules,
             $translation->analyzerCodes,
             $translation->analyzerSettings,
             [...$translation->notes, 'Mago has no equivalent for `'.implode('`, `', $untranslated).'`.'],
@@ -96,8 +95,12 @@ final class PhpmdMapping
             'UnusedPrivateField' => $this->analyzer($name, Status::Equivalent, ['unused-property'], ['find-unused-definitions' => true]),
             'UnusedPrivateMethod' => $this->analyzer($name, Status::Approximate, ['unused-method'], ['find-unused-definitions' => true], 'Mago sees a private method called from a used trait or through a callable; PHPMD reports it unused.'),
             'UnusedFormalParameter' => $this->analyzer($name, Status::Approximate, ['unused-parameter'], ['find-unused-parameters' => true], 'Mago leaves out a parameter the method keeps because it overrides or implements a parent signature, once it can read the parent (keep `vendor` in `[source] includes`); PHPMD reports it.'),
+            'Superglobals' => new Translation($name, Status::Approximate, [
+                'no-global' => ['level' => self::LEVEL],
+                'no-request-variable' => ['level' => self::LEVEL],
+            ], notes: ['Mago only reports `$GLOBALS` and `$_REQUEST`, not `$_GET`, `$_POST`, `$_SERVER` and the other superglobals; it also reports the `global` keyword.']),
             'StaticAccess', 'NPathComplexity', 'ExcessiveClassLength', 'ExcessivePublicCount', 'TooManyPublicMethods',
-            'Superglobals', 'ExitExpression', 'NumberOfChildren', 'DepthOfInheritance', 'CouplingBetweenObjects',
+            'ExitExpression', 'NumberOfChildren', 'DepthOfInheritance', 'CouplingBetweenObjects',
             'CountInLoopExpression', 'LongClassName', 'ShortClassName', 'ShortVariable', 'LongVariable',
             'ShortMethodName', 'BooleanGetMethodName', 'UnusedLocalVariable' => Translation::missing($name),
             default => Translation::missing($name, 'Not a PHPMD built-in rule.'),
@@ -121,7 +124,7 @@ final class PhpmdMapping
      */
     private function lint(string $sourceRule, Status $status, string $magoRule, array $options = [], string ...$notes): Translation
     {
-        return new Translation($sourceRule, $status, $magoRule, ['level' => self::LEVEL, ...$options], notes: array_values($notes));
+        return new Translation($sourceRule, $status, [$magoRule => ['level' => self::LEVEL, ...$options]], notes: array_values($notes));
     }
 
     /**

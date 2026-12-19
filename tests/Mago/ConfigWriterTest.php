@@ -44,6 +44,18 @@ final class ConfigWriterTest extends TestCase
         self::assertSame(['Mago has no equivalent for `allow-underscore=true`.'], $translation->notes);
     }
 
+    public function testWritesEveryLintRuleOfOneSourceRule(): void
+    {
+        $file = tempnam(sys_get_temp_dir(), 'ruleset-');
+        file_put_contents($file, '<ruleset name="t"><rule ref="rulesets/controversial.xml/Superglobals"/></ruleset>');
+
+        $toml = (new ConfigWriter())->write((new PhpmdMigrator())->migrate($file));
+        unlink($file);
+
+        self::assertStringContainsString('no-global = { level = "Error" }', $toml);
+        self::assertStringContainsString('no-request-variable = { level = "Error" }', $toml);
+    }
+
     public function testEscapesStrings(): void
     {
         $toml = (new ConfigWriter())->write(new Migration('test', [], excludes: ['a"b\\c']));
