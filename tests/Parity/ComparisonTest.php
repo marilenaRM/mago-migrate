@@ -38,4 +38,18 @@ final class ComparisonTest extends TestCase
         self::assertCount(1, $comparison->sourceOnly);
         self::assertCount(1, $comparison->magoOnly);
     }
+
+    public function testMatchesALineZeroFindingByFileAndMessage(): void
+    {
+        $comparison = Comparison::of(
+            ['Rule'],
+            ['code'],
+            [new Finding('a.php', 0, 'Rule', "class '\\App\\Foo'"), new Finding('a.php', 0, 'Rule', 'other')],
+            [new Finding('a.php', 7, 'code', "class 'App\\Foo'")],
+        );
+
+        self::assertCount(1, $comparison->matched);
+        self::assertSame('other', $comparison->sourceOnly[0]->message);
+        self::assertSame([], $comparison->magoOnly);
+    }
 }

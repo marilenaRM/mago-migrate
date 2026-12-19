@@ -18,7 +18,7 @@ final class ConfigWriterTest extends TestCase
 
         self::assertStringContainsString("[source]\npaths = [\"src\"]\n", $toml);
         // PHPMD reports from 10 on, Mago above its threshold; ExcessiveClassComplexity (50) sets the class half.
-        self::assertStringContainsString('cyclomatic-complexity = { level = "Error", method-threshold = 9, threshold = 49 }', $toml);
+        self::assertStringContainsString('cyclomatic-complexity = { enabled = true, level = "Error", method-threshold = 9, threshold = 49 }', $toml);
     }
 
     public function testDisablesTheClassHalfWhenOnlyMethodsAreChecked(): void
@@ -52,8 +52,8 @@ final class ConfigWriterTest extends TestCase
         $toml = (new ConfigWriter())->write((new PhpmdMigrator())->migrate($file));
         unlink($file);
 
-        self::assertStringContainsString('no-global = { level = "Error" }', $toml);
-        self::assertStringContainsString('no-request-variable = { level = "Error" }', $toml);
+        self::assertStringContainsString('no-global = { enabled = true, level = "Error" }', $toml);
+        self::assertStringContainsString('no-request-variable = { enabled = true, level = "Error" }', $toml);
     }
 
     public function testEscapesStrings(): void

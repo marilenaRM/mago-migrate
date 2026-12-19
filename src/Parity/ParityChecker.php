@@ -30,12 +30,12 @@ final readonly class ParityChecker
     {
         $base = tempnam(sys_get_temp_dir(), 'mago-migrate-');
         $config = $base.'.toml';
-        $migration = new Migration($migration->source, $migration->translations, $migration->unsupported, $migration->excludes, $paths, $migration->includes);
+        $migration = $migration->withPaths($paths);
         file_put_contents($config, $this->writer->write($migration));
 
         try {
             $sourceFindings = $this->phpmd->run($ruleset, $paths, $workspace);
-            $magoFindings = $this->mago->run($config, $workspace, array_keys($migration->lintRules()), $this->analyzerCodes($migration));
+            $magoFindings = $this->mago->run($config, $workspace, array_keys($migration->lintRules()), $this->analyzerCodes($migration), $migration->extensionCodes());
         } finally {
             @unlink($config);
             @unlink($base);

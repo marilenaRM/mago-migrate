@@ -42,6 +42,14 @@ final class ConfigWriter
             }
         }
 
+        foreach ($migration->extensionHosts as $name => $host) {
+            $toml .= "\n[extension-hosts.".$name."]\n";
+            $toml .= 'command = '.$this->value($host['command'])."\n";
+            if ([] !== $host['environment']) {
+                $toml .= 'environment = '.$this->inlineTable($host['environment'])."\n";
+            }
+        }
+
         return $toml;
     }
 

@@ -18,6 +18,7 @@ final readonly class Comparison
      * @param list<Finding> $matched     source findings Mago reports too
      * @param list<Finding> $sourceOnly
      * @param list<Finding> $magoOnly
+     * @param list<Finding> $matchedMago the Mago findings matched, in no particular order
      */
     public function __construct(
         public array $sourceRules,
@@ -25,6 +26,7 @@ final readonly class Comparison
         public array $matched,
         public array $sourceOnly,
         public array $magoOnly,
+        public array $matchedMago = [],
     ) {
     }
 
@@ -41,6 +43,7 @@ final readonly class Comparison
 
         // Same line first; then findings whose nodes overlap: PHPMD reports some on their enclosing method or class.
         $matched = [];
+        $matchedMago = [];
         $unmatched = [];
         foreach ($source as $finding) {
             $index = self::find($remaining, static fn (Finding $candidate): bool => $finding->location() === $candidate->location());
@@ -50,6 +53,7 @@ final readonly class Comparison
                 continue;
             }
             $matched[] = $finding;
+            $matchedMago[] = $remaining[$index];
             array_splice($remaining, $index, 1);
         }
 
@@ -72,13 +76,27 @@ final readonly class Comparison
                 $takenSource[$sourceIndex] = true;
                 $takenMago[$magoIndex] = true;
                 $matched[] = $unmatched[$sourceIndex];
+                $matchedMago[] = $remaining[$magoIndex];
             }
         }
 
-        $sourceOnly = array_values(array_diff_key($unmatched, $takenSource));
+        $sourceOnly = [];
         $remaining = array_values(array_diff_key($remaining, $takenMago));
+        // PHPMD reports some findings on line 0 (a static call followed by an array access), with the class
+        // name fully qualified: same file and message, leading backslashes aside.
+        foreach (array_diff_key($unmatched, $takenSource) as $finding) {
+            $index = 0 === $finding->line ? self::find($remaining, static fn (Finding $candidate): bool => $finding->file === $candidate->file && str_replace("'\\", "'", $finding->message) === str_replace("'\\", "'", $candidate->message)) : null;
+            if (null === $index) {
+                $sourceOnly[] = $finding;
 
-        return new self($sourceRules, $magoCodes, $matched, $sourceOnly, $remaining);
+                continue;
+            }
+            $matched[] = $finding;
+            $matchedMago[] = $remaining[$index];
+            array_splice($remaining, $index, 1);
+        }
+
+        return new self($sourceRules, $magoCodes, $matched, $sourceOnly, $remaining, $matchedMago);
     }
 
     public function isIdentical(): bool
