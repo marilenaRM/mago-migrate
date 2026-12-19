@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MagoMigrate\Phpmd;
 
+use MagoMigrate\Extension\Analyzer\CouplingBetweenObjects;
 use MagoMigrate\Extension\PhpmdExtension;
 use MagoMigrate\Mapping\Status;
 use MagoMigrate\Mapping\Translation;
@@ -34,6 +35,7 @@ final class PhpmdMapping
         'LongClassName' => ['maximum', 'subtract-prefixes', 'subtract-suffixes'],
         'LongVariable' => ['maximum', 'subtract-prefixes', 'subtract-suffixes'],
         'NPathComplexity' => ['minimum'],
+        'CouplingBetweenObjects' => ['maximum'],
         'ShortClassName' => ['minimum', 'exceptions'],
         'ShortMethodName' => ['minimum', 'exceptions'],
         'ShortVariable' => ['minimum', 'exceptions'],
@@ -113,7 +115,11 @@ final class PhpmdMapping
                 'no-global' => self::ENABLED,
                 'no-request-variable' => self::ENABLED,
             ], notes: ['Mago only reports `$GLOBALS` and `$_REQUEST`, not `$_GET`, `$_POST`, `$_SERVER` and the other superglobals; it also reports the `global` keyword.']),
-            'NumberOfChildren', 'DepthOfInheritance', 'CouplingBetweenObjects', 'UnusedLocalVariable' => Translation::missing($name),
+            'NumberOfChildren', 'DepthOfInheritance', 'UnusedLocalVariable' => Translation::missing($name),
+            'CouplingBetweenObjects' => new Translation($name, Status::Equivalent, notes: [
+                'Runs as a PHP analyzer plugin of the mago-migrate PHPMD extension, in `mago analyze`: it needs the class hierarchy.',
+                'Like PDepend, it only follows the hierarchy of the project\'s own classes: a class implementing a vendor or built-in interface is still coupled to it.',
+            ], analyzerCodes: [CouplingBetweenObjects::ISSUE_CODE]),
             default => isset(PhpmdExtension::CODES[$name])
                 ? $this->extension($name, Status::Equivalent, PhpmdExtension::CODES[$name])
                 : Translation::missing($name, 'Not a PHPMD built-in rule.'),

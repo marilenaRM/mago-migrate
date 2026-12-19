@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace MagoMigrate\Extension;
 
+use Mago\Sdk\Analyzer\Plugin;
 use Mago\Sdk\Extension;
 use Mago\Sdk\Linter\Rule as MagoRule;
+use MagoMigrate\Extension\Analyzer\CouplingBetweenObjects;
 use MagoMigrate\Extension\Rule\BooleanGetMethodName;
 use MagoMigrate\Extension\Rule\CountInLoopExpression;
 use MagoMigrate\Extension\Rule\ExcessiveClassLength;
@@ -39,6 +41,7 @@ final class PhpmdExtension
     public const array CODES = [
         'BooleanGetMethodName' => BooleanGetMethodName::CODE,
         'CountInLoopExpression' => CountInLoopExpression::CODE,
+        'CouplingBetweenObjects' => CouplingBetweenObjects::CODE,
         'ExcessiveClassLength' => ExcessiveClassLength::CODE,
         'ExcessivePublicCount' => ExcessivePublicCount::CODE,
         'ExitExpression' => ExitExpression::CODE,
@@ -73,11 +76,27 @@ final class PhpmdExtension
         /** @var array<string, array<string, string>> $rules */
         $rules = json_decode($value, true, flags: \JSON_THROW_ON_ERROR);
         $linterRules = [];
+        $analyzerPlugins = [];
         foreach ($rules as $name => $properties) {
-            $linterRules[] = self::rule(new Rule($name, $properties));
+            $rule = new Rule($name, $properties);
+            $plugin = self::plugin($rule);
+            if (null !== $plugin) {
+                $analyzerPlugins[] = $plugin;
+            } else {
+                $linterRules[] = self::rule($rule);
+            }
         }
 
-        return new Extension(self::IDENTIFIER, 'PHPMD rules for Mago', '0.1.0', linterRules: $linterRules);
+        return new Extension(self::IDENTIFIER, 'PHPMD rules for Mago', '0.1.0', linterRules: $linterRules, analyzerPlugins: $analyzerPlugins);
+    }
+
+    /** A rule that needs the class hierarchy, which only `mago analyze` holds, runs as an analyzer plugin. */
+    private static function plugin(Rule $rule): ?Plugin
+    {
+        return match ($rule->name) {
+            'CouplingBetweenObjects' => new CouplingBetweenObjects($rule->intProperty('maximum')),
+            default => null,
+        };
     }
 
     private static function rule(Rule $rule): MagoRule

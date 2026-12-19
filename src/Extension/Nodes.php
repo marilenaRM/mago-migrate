@@ -8,6 +8,8 @@ use Mago\Sdk\Span;
 use Mago\Sdk\Syntax\Node;
 use Mago\Sdk\Syntax\NodeKind;
 use Mago\Sdk\Syntax\SourceFile;
+use Mago\Sdk\Syntax\Trivia;
+use Mago\Sdk\Syntax\TriviaKind;
 
 /**
  * Mago sends a rule only the subtrees of the nodes it targets, without their ancestors: a rule
@@ -18,6 +20,9 @@ final class Nodes
 {
     /** @var \WeakMap<SourceFile, array<string, list<Node>>>|null */
     private static ?\WeakMap $byKind = null;
+
+    /** @var \WeakMap<SourceFile, list<Trivia>>|null */
+    private static ?\WeakMap $trivia = null;
 
     /** @var \WeakMap<SourceFile, array<int, string>>|null namespace declarations, by offset */
     private static ?\WeakMap $namespaces = null;
@@ -170,5 +175,41 @@ final class Nodes
         }
 
         return $namespace;
+    }
+
+    /**
+     * The doc comment before the node, as pdepend reads it: plain comments and attributes may sit
+     * between them, code may not.
+     */
+    public static function docComment(SourceFile $file, Node $node): string
+    {
+        self::$trivia ??= new \WeakMap();
+        $trivia = self::$trivia[$file] ??= $file->getTrivia();
+        // The last trivia before the node, by binary search: a file can hold thousands.
+        [$low, $high] = [0, \count($trivia)];
+        while ($low < $high) {
+            $middle = intdiv($low + $high, 2);
+            if ($trivia[$middle]->span->end <= $node->span->start) {
+                $low = $middle + 1;
+            } else {
+                $high = $middle;
+            }
+        }
+
+        $cursor = $node->span->start;
+        for ($index = $low - 1; $index >= 0; --$index) {
+            $comment = $trivia[$index];
+            if ('' !== trim(substr($file->contents, $comment->span->end, $cursor - $comment->span->end))) {
+                return '';
+            }
+
+            if (TriviaKind::DocBlockComment === $comment->kind) {
+                return $file->getText($comment->span);
+            }
+
+            $cursor = $comment->span->start;
+        }
+
+        return '';
     }
 }
