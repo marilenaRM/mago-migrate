@@ -1,0 +1,81 @@
+<?php
+
+declare(strict_types=1);
+
+namespace MagoMigrate\Extension;
+
+use Mago\Sdk\Extension;
+use Mago\Sdk\Linter\Rule as MagoRule;
+use MagoMigrate\Extension\Rule\ExitExpression;
+use MagoMigrate\Extension\Rule\ShortVariable;
+use MagoMigrate\Extension\Rule\StaticAccess;
+use MagoMigrate\Phpmd\Rule;
+use MagoMigrate\Phpmd\Ruleset;
+
+/**
+ * The PHPMD rules Mago has no check for, run as a Mago extension with the ruleset's properties.
+ */
+final class PhpmdExtension
+{
+    public const string IDENTIFIER = 'mago-migrate/phpmd';
+
+    /**
+     * The extension host's environment variable holding, as JSON, the PHPMD rules to run and their
+     * properties: the migrated project no longer needs its PHPMD ruleset.
+     */
+    public const string RULES_VARIABLE = 'MAGO_MIGRATE_PHPMD_RULES';
+
+    /** PHPMD rule => the code its extension rule reports. */
+    public const array CODES = [
+        'ExitExpression' => ExitExpression::CODE,
+        'ShortVariable' => ShortVariable::CODE,
+        'StaticAccess' => StaticAccess::CODE,
+    ];
+
+    /**
+     * @return string|null the value of {@see self::RULES_VARIABLE}, or null when the ruleset uses none of the rules
+     */
+    public static function environment(Ruleset $ruleset): ?string
+    {
+        $rules = [];
+        foreach (array_keys(self::CODES) as $name) {
+            $rule = $ruleset->get($name);
+            if (null !== $rule) {
+                $rules[$name] = (object) $rule->properties;
+            }
+        }
+
+        return [] === $rules ? null : json_encode($rules, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES);
+    }
+
+    public static function fromEnvironment(string $value): Extension
+    {
+        /** @var array<string, array<string, string>> $rules */
+        $rules = json_decode($value, true, flags: \JSON_THROW_ON_ERROR);
+        $linterRules = [];
+        foreach ($rules as $name => $properties) {
+            $linterRules[] = self::rule(new Rule($name, $properties));
+        }
+
+        return new Extension(self::IDENTIFIER, 'PHPMD rules for Mago', '0.1.0', linterRules: $linterRules);
+    }
+
+    private static function rule(Rule $rule): MagoRule
+    {
+        return match ($rule->name) {
+            'ExitExpression' => new ExitExpression(),
+            'ShortVariable' => new ShortVariable($rule->intProperty('minimum'), self::list($rule->property('exceptions'))),
+            // PHPMD compares class names without their leading backslash.
+            'StaticAccess' => new StaticAccess(array_map(static fn (string $class): string => ltrim($class, '\\'), self::list($rule->property('exceptions'))), $rule->property('ignorepattern')),
+            default => throw new \LogicException(\sprintf('No extension rule for PHPMD rule %s.', $rule->name)),
+        };
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function list(string $value): array
+    {
+        return array_values(array_filter(array_map('trim', explode(',', $value)), static fn (string $item): bool => '' !== $item));
+    }
+}

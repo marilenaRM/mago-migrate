@@ -19,18 +19,20 @@ final readonly class MagoRunner
     /**
      * @param list<string> $lintRules
      * @param list<string> $analyzerCodes
+     * @param list<string> $extensionCodes
      *
      * @return list<Finding>
      */
-    public function run(string $config, string $workspace, array $lintRules, array $analyzerCodes): array
+    public function run(string $config, string $workspace, array $lintRules, array $analyzerCodes, array $extensionCodes = []): array
     {
         $command = [$this->binary, '--workspace', $workspace, '--config', $config, '--no-version-check', '--colors', 'never'];
         $findings = [];
 
         // Mago exits 1 when it reports issues at or above the fail level.
-        if ([] !== $lintRules) {
-            $output = $this->process->run([...$command, 'lint', '--only', implode(',', $lintRules), '--reporting-format', 'json'], $workspace, [0, 1]);
-            $findings = $this->read($output, $lintRules);
+        // A full run, as the migrated configuration will be used: `--only` would also leave extension rules out.
+        if ([] !== $lintRules || [] !== $extensionCodes) {
+            $output = $this->process->run([...$command, 'lint', '--reporting-format', 'json'], $workspace, [0, 1]);
+            $findings = $this->read($output, [...$lintRules, ...$extensionCodes]);
         }
 
         if ([] !== $analyzerCodes) {

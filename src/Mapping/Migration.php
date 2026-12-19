@@ -19,6 +19,7 @@ final readonly class Migration
      * @param list<string>      $excludes     glob patterns of files to leave out
      * @param list<string>      $paths
      * @param list<string>      $includes     code Mago reads for its types without reporting on it, such as vendor
+     * @param array<string, array{command: list<string>, environment: array<string, string>}> $extensionHosts Mago extension workers to start, by name
      */
     public function __construct(
         public string $source,
@@ -27,6 +28,7 @@ final readonly class Migration
         public array $excludes = [],
         public array $paths = [],
         public array $includes = [],
+        public array $extensionHosts = [],
     ) {
     }
 
@@ -48,6 +50,22 @@ final readonly class Migration
         }
 
         return $rules;
+    }
+
+    /**
+     * @return list<string> the codes of the extension rules the translations rely on
+     */
+    public function extensionCodes(): array
+    {
+        return array_values(array_unique(array_merge(...array_map(static fn (Translation $translation): array => $translation->extensionCodes, $this->translations))));
+    }
+
+    /**
+     * @param list<string> $paths
+     */
+    public function withPaths(array $paths): self
+    {
+        return new self($this->source, $this->translations, $this->unsupported, $this->excludes, $paths, $this->includes, $this->extensionHosts);
     }
 
     /**

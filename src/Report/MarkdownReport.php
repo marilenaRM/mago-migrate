@@ -121,11 +121,15 @@ final class MarkdownReport
         if ([] !== $translation->lintRules) {
             $targets = [];
             foreach ($translation->lintRules as $rule => $options) {
-                $options = array_diff_key($options, ['level' => true]);
+                $options = array_diff_key($options, ['enabled' => true, 'level' => true]);
                 $targets[] = '`lint:'.$rule.'`'.([] === $options ? '' : ' '.$this->options($options));
             }
 
             return implode(', ', $targets);
+        }
+
+        if ([] !== $translation->extensionCodes) {
+            return '`extension:'.implode('`, `extension:', $translation->extensionCodes).'`';
         }
 
         if ([] !== $translation->analyzerCodes) {

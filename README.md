@@ -45,11 +45,42 @@ tell that a method overrides a vendor class.
 Thresholds are translated: PHPMD reports a metric once it reaches its threshold, Mago once it exceeds
 it, so PHPMD's `reportLevel = 10` becomes Mago's `method-threshold = 9`.
 
-Every migrated rule is set to the `Error` level, since PHPMD fails on any violation.
+Every migrated rule is enabled, some Mago rules being off by default, and set to the `Error` level,
+since PHPMD fails on any violation. The parity run lints the whole project with the generated
+configuration, as `mago lint` will run it.
 
-On PHPMD's six built-in rulesets: 12 equivalent, 16 approximate, 17 missing. Run
+On PHPMD's six built-in rulesets: 15 equivalent, 16 approximate, 14 missing. Run
 `bin/mago-migrate phpmd cleancode,codesize,controversial,design,naming,unusedcode --report=/tmp/r.md`
 for the table.
+
+## PHPMD rules as a Mago extension
+
+Mago has no check for `StaticAccess`, `ExitExpression` and `ShortVariable`, so `mago-migrate` ships
+them as PHP rules of a Mago extension, `bin/phpmd-extension`. When a ruleset uses one of them, the
+generated `mago.toml` starts that worker:
+
+```toml
+[extension-hosts.mago-migrate-phpmd]
+command = ["php", "vendor/bin/phpmd-extension"]
+environment = { MAGO_MIGRATE_PHPMD_RULES = "{\"ShortVariable\":{\"minimum\":\"3\",\"exceptions\":\"\"}}" }
+```
+
+The environment holds the rules to run and their PHPMD properties (`minimum`, `exceptions`,
+`ignorepattern`), so the PHPMD ruleset can go once migrated. The worker does not: keep mago-migrate as
+a dev dependency of the project. Mago starts it from the directory of `mago.toml`, so the command
+assumes `mago.toml` sits next to `vendor`.
+
+The rules follow PHPMD's own logic, quirks included: `Foo::create()->run()` is not a static access, and
+a short variable first seen in a `catch`, a method call's arguments or a `for` initialisation is never
+reported in that method.
+
+They run in PHP, so they cost more than Mago's own rules, though far less than PHPMD. On Kimai, with
+these three rules: PHPMD about 11 s, Mago without the extension about 90 ms, with it about 0.4 s.
+Most of a rule's cost is the PHP code walking the nodes Mago sends, so a rule should only look at the
+nodes it needs: `ShortVariable` went from 1.3 s to 0.3 s by checking the context of short names only.
+
+Two Mago limits to know: an extension rule cannot be configured under `[linter.rules]` (Mago rejects
+the unknown name), and `mago lint --only` leaves extension rules out.
 
 ## What the parity run found on Kimai
 
@@ -57,6 +88,9 @@ All six built-in rulesets with their defaults, findings matched by file and line
 class they are reported on, as the two tools disagree on where a method starts):
 
 - `ExcessiveMethodLength`, `TooManyFields`, `ErrorControlOperator`: identical.
+- `StaticAccess` (198) and `ShortVariable` (287), through the extension: identical. The parity run
+  drops PHPMD's duplicate findings on a trait's first method, and matches the findings PHPMD reports
+  on line 0 by file and message.
 - `IfStatementAssignment`: PHPMD 84, Mago 1. Mago only reports an assignment that is the whole
   condition, not one nested in it such as `null === ($meta = $activity->getMetaField($name))`.
 - `UnusedFormalParameter`: 92 reported by PHPMD only, all parameters a method keeps because it

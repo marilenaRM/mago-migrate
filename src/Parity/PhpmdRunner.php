@@ -35,10 +35,13 @@ final readonly class PhpmdRunner
         $findings = [];
         foreach ($report['files'] ?? [] as $file) {
             foreach ($file['violations'] as $violation) {
-                $findings[] = new Finding(realpath($file['file']) ?: $file['file'], $violation['beginLine'], $violation['rule'], $violation['description'], $violation['endLine']);
+                $finding = new Finding(realpath($file['file']) ?: $file['file'], $violation['beginLine'], $violation['rule'], $violation['description'], $violation['endLine']);
+                // PHPMD reports each ShortVariable finding of a trait twice; the rule reports a name once per scope.
+                $key = 'ShortVariable' === $finding->check ? $finding->location().' '.$finding->message : \count($findings);
+                $findings[$key] = $finding;
             }
         }
 
-        return $findings;
+        return array_values($findings);
     }
 }

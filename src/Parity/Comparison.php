@@ -75,8 +75,20 @@ final readonly class Comparison
             }
         }
 
-        $sourceOnly = array_values(array_diff_key($unmatched, $takenSource));
+        $sourceOnly = [];
         $remaining = array_values(array_diff_key($remaining, $takenMago));
+        // PHPMD reports some findings on line 0 (a static call followed by an array access), with the class
+        // name fully qualified: same file and message, leading backslashes aside.
+        foreach (array_diff_key($unmatched, $takenSource) as $finding) {
+            $index = 0 === $finding->line ? self::find($remaining, static fn (Finding $candidate): bool => $finding->file === $candidate->file && str_replace("'\\", "'", $finding->message) === str_replace("'\\", "'", $candidate->message)) : null;
+            if (null === $index) {
+                $sourceOnly[] = $finding;
+
+                continue;
+            }
+            $matched[] = $finding;
+            array_splice($remaining, $index, 1);
+        }
 
         return new self($sourceRules, $magoCodes, $matched, $sourceOnly, $remaining);
     }

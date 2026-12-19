@@ -1,0 +1,31 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use Mago\Sdk\Worker;
+use MagoMigrate\Extension\PhpmdExtension;
+
+$autoloaded = false;
+foreach ([__DIR__.'/../vendor/autoload.php', __DIR__.'/../../../autoload.php'] as $autoload) {
+    if (is_file($autoload)) {
+        require $autoload;
+        $autoloaded = true;
+
+        break;
+    }
+}
+
+if (!$autoloaded) {
+    fwrite(STDERR, "phpmd-extension cannot find Composer's autoloader: install mago-migrate with Composer.\n");
+    exit(1);
+}
+
+// Mago starts this worker; the rules and their properties come from the extension host's environment in mago.toml.
+$rules = getenv(PhpmdExtension::RULES_VARIABLE);
+if (false === $rules || '' === $rules) {
+    fwrite(STDERR, PhpmdExtension::RULES_VARIABLE." is not set.\n");
+    exit(64);
+}
+
+(new Worker(PhpmdExtension::fromEnvironment($rules)))->run();

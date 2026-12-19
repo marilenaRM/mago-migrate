@@ -120,7 +120,7 @@ try {
             $workspace = realpath(option($options, 'workspace', '.') ?? '.') ?: throw new InvalidArgumentException('The workspace does not exist.');
             $ruleset = is_file($positional[2]) ? (string) realpath($positional[2]) : $positional[2];
             $includes = $options['include'] ?? (is_dir($workspace.'/vendor') ? ['vendor'] : []);
-            $migration = $migrator->migrate($ruleset, $paths, $includes);
+            $migration = $migrator->migrate($ruleset, $paths, $includes, __DIR__.'/phpmd-extension');
             $checker = new ParityChecker(
                 new PhpmdRunner(executable(option($options, 'phpmd')) ?? binary($workspace, 'phpmd')),
                 new MagoRunner(executable(option($options, 'mago')) ?? binary($workspace, 'mago')),

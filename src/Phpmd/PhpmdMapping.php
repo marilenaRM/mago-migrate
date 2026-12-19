@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace MagoMigrate\Phpmd;
 
+use MagoMigrate\Extension\Rule\ExitExpression;
+use MagoMigrate\Extension\Rule\ShortVariable;
+use MagoMigrate\Extension\Rule\StaticAccess;
 use MagoMigrate\Mapping\Status;
 use MagoMigrate\Mapping\Translation;
 
@@ -15,7 +18,8 @@ use MagoMigrate\Mapping\Translation;
  */
 final class PhpmdMapping
 {
-    private const string LEVEL = 'Error';
+    /** Some Mago rules are off by default; PHPMD fails on any violation. */
+    private const array ENABLED = ['enabled' => true, 'level' => 'Error'];
 
     /** @var array<string, list<string>> the properties each translation reads; any other set away from its default is reported */
     private const array TRANSLATED = [
@@ -26,6 +30,8 @@ final class PhpmdMapping
         'TooManyFields' => ['maxfields'],
         'TooManyMethods' => ['maxmethods', 'ignorepattern'],
         'DevelopmentCodeFragment' => ['unwanted-functions', 'ignore-namespaces'],
+        'ShortVariable' => ['minimum', 'exceptions'],
+        'StaticAccess' => ['exceptions', 'ignorepattern'],
     ];
 
     public function translate(Rule $rule, Ruleset $ruleset): Translation
@@ -43,6 +49,7 @@ final class PhpmdMapping
             $translation->analyzerCodes,
             $translation->analyzerSettings,
             [...$translation->notes, 'Mago has no equivalent for `'.implode('`, `', $untranslated).'`.'],
+            $translation->extensionCodes,
         );
     }
 
@@ -96,12 +103,15 @@ final class PhpmdMapping
             'UnusedPrivateMethod' => $this->analyzer($name, Status::Approximate, ['unused-method'], ['find-unused-definitions' => true], 'Mago sees a private method called from a used trait or through a callable; PHPMD reports it unused.'),
             'UnusedFormalParameter' => $this->analyzer($name, Status::Approximate, ['unused-parameter'], ['find-unused-parameters' => true], 'Mago leaves out a parameter the method keeps because it overrides or implements a parent signature, once it can read the parent (keep `vendor` in `[source] includes`); PHPMD reports it.'),
             'Superglobals' => new Translation($name, Status::Approximate, [
-                'no-global' => ['level' => self::LEVEL],
-                'no-request-variable' => ['level' => self::LEVEL],
+                'no-global' => self::ENABLED,
+                'no-request-variable' => self::ENABLED,
             ], notes: ['Mago only reports `$GLOBALS` and `$_REQUEST`, not `$_GET`, `$_POST`, `$_SERVER` and the other superglobals; it also reports the `global` keyword.']),
-            'StaticAccess', 'NPathComplexity', 'ExcessiveClassLength', 'ExcessivePublicCount', 'TooManyPublicMethods',
-            'ExitExpression', 'NumberOfChildren', 'DepthOfInheritance', 'CouplingBetweenObjects',
-            'CountInLoopExpression', 'LongClassName', 'ShortClassName', 'ShortVariable', 'LongVariable',
+            'StaticAccess' => $this->extension($name, Status::Equivalent, StaticAccess::CODE),
+            'ExitExpression' => $this->extension($name, Status::Equivalent, ExitExpression::CODE),
+            'ShortVariable' => $this->extension($name, Status::Equivalent, ShortVariable::CODE),
+            'NPathComplexity', 'ExcessiveClassLength', 'ExcessivePublicCount', 'TooManyPublicMethods',
+            'NumberOfChildren', 'DepthOfInheritance', 'CouplingBetweenObjects',
+            'CountInLoopExpression', 'LongClassName', 'ShortClassName', 'LongVariable',
             'ShortMethodName', 'BooleanGetMethodName', 'UnusedLocalVariable' => Translation::missing($name),
             default => Translation::missing($name, 'Not a PHPMD built-in rule.'),
         };
@@ -124,7 +134,12 @@ final class PhpmdMapping
      */
     private function lint(string $sourceRule, Status $status, string $magoRule, array $options = [], string ...$notes): Translation
     {
-        return new Translation($sourceRule, $status, [$magoRule => ['level' => self::LEVEL, ...$options]], notes: array_values($notes));
+        return new Translation($sourceRule, $status, [$magoRule => [...self::ENABLED, ...$options]], notes: array_values($notes));
+    }
+
+    private function extension(string $sourceRule, Status $status, string $code, string ...$notes): Translation
+    {
+        return new Translation($sourceRule, $status, notes: ['Runs as a PHP rule of the mago-migrate PHPMD extension.', ...array_values($notes)], extensionCodes: [$code]);
     }
 
     /**

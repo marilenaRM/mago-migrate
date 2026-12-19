@@ -1,0 +1,36 @@
+<?php
+
+declare(strict_types=1);
+
+namespace MagoMigrate\Extension\Rule;
+
+use Mago\Sdk\Linter\LintContext;
+use Mago\Sdk\Linter\Rule;
+use Mago\Sdk\Linter\RuleDefinition;
+use Mago\Sdk\Reporting\Issue;
+use Mago\Sdk\Reporting\Level;
+use Mago\Sdk\Syntax\NodeKind;
+use MagoMigrate\Extension\Scope;
+
+/**
+ * PHPMD's ExitExpression: `exit` and `die` inside a method or function.
+ */
+final class ExitExpression implements Rule
+{
+    public const string CODE = 'phpmd-exit-expression';
+
+    public function getDefinition(): RuleDefinition
+    {
+        return new RuleDefinition(self::CODE, 'PHPMD ExitExpression', 'Reports exit and die inside a method or function.', Level::Error, true, [NodeKind::ExitConstruct, NodeKind::DieConstruct]);
+    }
+
+    public function lint(LintContext $context): void
+    {
+        $scope = Scope::of($context->file, $context->node);
+        if (null === $scope) {
+            return;
+        }
+
+        $context->report(Issue::new(\sprintf('The %s %s() contains an exit expression.', Scope::kind($scope), Scope::name($context->file, $scope)), $context->node->span));
+    }
+}

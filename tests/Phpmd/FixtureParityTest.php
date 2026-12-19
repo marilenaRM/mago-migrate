@@ -22,6 +22,8 @@ final class FixtureParityTest extends TestCase
 {
     private const string WORKSPACE = __DIR__.'/../Fixtures/phpmd';
 
+    private const string EXTENSION = __DIR__.'/../../bin/phpmd-extension';
+
     /** @var array<string, Comparison>|null */
     private static ?array $comparisons = null;
 
@@ -33,7 +35,7 @@ final class FixtureParityTest extends TestCase
      */
     public static function equivalentRules(): iterable
     {
-        foreach ((new PhpmdMigrator())->migrate(self::WORKSPACE.'/ruleset.xml')->withStatus(Status::Equivalent) as $translation) {
+        foreach ((new PhpmdMigrator())->migrate(self::WORKSPACE.'/ruleset.xml', extension: self::EXTENSION)->withStatus(Status::Equivalent) as $translation) {
             yield $translation->sourceRule => [$translation->sourceRule];
         }
     }
@@ -70,7 +72,7 @@ final class FixtureParityTest extends TestCase
         }
 
         $ruleset = (string) realpath(self::WORKSPACE.'/ruleset.xml');
-        $migration = (new PhpmdMigrator())->migrate($ruleset);
+        $migration = (new PhpmdMigrator())->migrate($ruleset, extension: self::EXTENSION);
         $bin = __DIR__.'/../../vendor/bin/';
         $checker = new ParityChecker(new PhpmdRunner($bin.'phpmd'), new MagoRunner($bin.'mago'));
 
