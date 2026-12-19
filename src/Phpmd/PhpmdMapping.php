@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace MagoMigrate\Phpmd;
 
-use MagoMigrate\Extension\Rule\ExitExpression;
-use MagoMigrate\Extension\Rule\ShortVariable;
-use MagoMigrate\Extension\Rule\StaticAccess;
+use MagoMigrate\Extension\PhpmdExtension;
 use MagoMigrate\Mapping\Status;
 use MagoMigrate\Mapping\Translation;
 
@@ -30,8 +28,16 @@ final class PhpmdMapping
         'TooManyFields' => ['maxfields'],
         'TooManyMethods' => ['maxmethods', 'ignorepattern'],
         'DevelopmentCodeFragment' => ['unwanted-functions', 'ignore-namespaces'],
+        'BooleanGetMethodName' => ['checkParameterizedMethods'],
+        'ExcessiveClassLength' => ['minimum'],
+        'ExcessivePublicCount' => ['minimum'],
+        'LongClassName' => ['maximum', 'subtract-prefixes', 'subtract-suffixes'],
+        'LongVariable' => ['maximum', 'subtract-prefixes', 'subtract-suffixes'],
+        'ShortClassName' => ['minimum', 'exceptions'],
+        'ShortMethodName' => ['minimum', 'exceptions'],
         'ShortVariable' => ['minimum', 'exceptions'],
         'StaticAccess' => ['exceptions', 'ignorepattern'],
+        'TooManyPublicMethods' => ['maxmethods', 'ignorepattern'],
     ];
 
     public function translate(Rule $rule, Ruleset $ruleset): Translation
@@ -106,14 +112,10 @@ final class PhpmdMapping
                 'no-global' => self::ENABLED,
                 'no-request-variable' => self::ENABLED,
             ], notes: ['Mago only reports `$GLOBALS` and `$_REQUEST`, not `$_GET`, `$_POST`, `$_SERVER` and the other superglobals; it also reports the `global` keyword.']),
-            'StaticAccess' => $this->extension($name, Status::Equivalent, StaticAccess::CODE),
-            'ExitExpression' => $this->extension($name, Status::Equivalent, ExitExpression::CODE),
-            'ShortVariable' => $this->extension($name, Status::Equivalent, ShortVariable::CODE),
-            'NPathComplexity', 'ExcessiveClassLength', 'ExcessivePublicCount', 'TooManyPublicMethods',
-            'NumberOfChildren', 'DepthOfInheritance', 'CouplingBetweenObjects',
-            'CountInLoopExpression', 'LongClassName', 'ShortClassName', 'LongVariable',
-            'ShortMethodName', 'BooleanGetMethodName', 'UnusedLocalVariable' => Translation::missing($name),
-            default => Translation::missing($name, 'Not a PHPMD built-in rule.'),
+            'NPathComplexity', 'NumberOfChildren', 'DepthOfInheritance', 'CouplingBetweenObjects', 'UnusedLocalVariable' => Translation::missing($name),
+            default => isset(PhpmdExtension::CODES[$name])
+                ? $this->extension($name, Status::Equivalent, PhpmdExtension::CODES[$name])
+                : Translation::missing($name, 'Not a PHPMD built-in rule.'),
         };
     }
 

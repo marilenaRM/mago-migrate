@@ -10,7 +10,10 @@ use MagoMigrate\Parity\Comparison;
 use MagoMigrate\Parity\MagoRunner;
 use MagoMigrate\Parity\ParityChecker;
 use MagoMigrate\Parity\PhpmdRunner;
+use MagoMigrate\Extension\PhpmdExtension;
+use MagoMigrate\Phpmd\Catalogue;
 use MagoMigrate\Phpmd\PhpmdMigrator;
+use MagoMigrate\Phpmd\RulesetReader;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -60,6 +63,42 @@ final class FixtureParityTest extends TestCase
                 self::assertNotSame([], $translation->notes, $translation->sourceRule.' is approximate without saying why.');
             }
         }
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function extensionRules(): iterable
+    {
+        foreach (array_keys(PhpmdExtension::CODES) as $rule) {
+            yield $rule => [$rule];
+        }
+    }
+
+    /** Mago sends an extension rule only the nodes it targets: each must work without the others. */
+    #[DataProvider('extensionRules')]
+    public function testExtensionRuleWorksAlone(string $rule): void
+    {
+        $properties = (new RulesetReader())->read(self::WORKSPACE.'/ruleset.xml')->get($rule)->properties ?? [];
+        $sets = array_filter(['cleancode', 'codesize', 'controversial', 'design', 'naming', 'unusedcode'], static fn (string $set): bool => \in_array($rule, Catalogue::rulesIn($set), true));
+        $set = reset($sets);
+        $xml = \sprintf('<ruleset name="alone"><rule ref="rulesets/%s.xml/%s"><properties>', $set, $rule);
+        foreach ($properties as $name => $value) {
+            $xml .= \sprintf('<property name="%s" value="%s"/>', htmlspecialchars($name), htmlspecialchars($value));
+        }
+        $ruleset = (string) tempnam(sys_get_temp_dir(), 'alone-');
+        file_put_contents($ruleset, $xml.'</properties></rule></ruleset>');
+
+        try {
+            $migration = (new PhpmdMigrator())->migrate($ruleset, extension: self::EXTENSION);
+            $bin = __DIR__.'/../../vendor/bin/';
+            $comparisons = (new ParityChecker(new PhpmdRunner($bin.'phpmd'), new MagoRunner($bin.'mago')))->check($migration, $ruleset, (string) realpath(self::WORKSPACE), ['src']);
+        } finally {
+            unlink($ruleset);
+        }
+
+        self::assertNotSame([], $comparisons[0]->matched, 'The rule reports nothing on its own.');
+        self::assertTrue($comparisons[0]->isIdentical(), 'The rule reports something else on its own.');
     }
 
     /**

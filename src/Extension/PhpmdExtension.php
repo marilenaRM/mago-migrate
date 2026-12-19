@@ -6,9 +6,18 @@ namespace MagoMigrate\Extension;
 
 use Mago\Sdk\Extension;
 use Mago\Sdk\Linter\Rule as MagoRule;
+use MagoMigrate\Extension\Rule\BooleanGetMethodName;
+use MagoMigrate\Extension\Rule\CountInLoopExpression;
+use MagoMigrate\Extension\Rule\ExcessiveClassLength;
+use MagoMigrate\Extension\Rule\ExcessivePublicCount;
 use MagoMigrate\Extension\Rule\ExitExpression;
+use MagoMigrate\Extension\Rule\LongClassName;
+use MagoMigrate\Extension\Rule\LongVariable;
+use MagoMigrate\Extension\Rule\ShortClassName;
+use MagoMigrate\Extension\Rule\ShortMethodName;
 use MagoMigrate\Extension\Rule\ShortVariable;
 use MagoMigrate\Extension\Rule\StaticAccess;
+use MagoMigrate\Extension\Rule\TooManyPublicMethods;
 use MagoMigrate\Phpmd\Rule;
 use MagoMigrate\Phpmd\Ruleset;
 
@@ -27,9 +36,18 @@ final class PhpmdExtension
 
     /** PHPMD rule => the code its extension rule reports. */
     public const array CODES = [
+        'BooleanGetMethodName' => BooleanGetMethodName::CODE,
+        'CountInLoopExpression' => CountInLoopExpression::CODE,
+        'ExcessiveClassLength' => ExcessiveClassLength::CODE,
+        'ExcessivePublicCount' => ExcessivePublicCount::CODE,
         'ExitExpression' => ExitExpression::CODE,
+        'LongClassName' => LongClassName::CODE,
+        'LongVariable' => LongVariable::CODE,
+        'ShortClassName' => ShortClassName::CODE,
+        'ShortMethodName' => ShortMethodName::CODE,
         'ShortVariable' => ShortVariable::CODE,
         'StaticAccess' => StaticAccess::CODE,
+        'TooManyPublicMethods' => TooManyPublicMethods::CODE,
     ];
 
     /**
@@ -63,7 +81,17 @@ final class PhpmdExtension
     private static function rule(Rule $rule): MagoRule
     {
         return match ($rule->name) {
+            'BooleanGetMethodName' => new BooleanGetMethodName($rule->boolProperty('checkParameterizedMethods')),
+            'CountInLoopExpression' => new CountInLoopExpression(),
+            'ExcessiveClassLength' => new ExcessiveClassLength($rule->intProperty('minimum')),
+            'ExcessivePublicCount' => new ExcessivePublicCount($rule->intProperty('minimum')),
             'ExitExpression' => new ExitExpression(),
+            'LongClassName' => new LongClassName($rule->intProperty('maximum'), self::list($rule->property('subtract-prefixes')), self::list($rule->property('subtract-suffixes'))),
+            'LongVariable' => new LongVariable($rule->intProperty('maximum'), self::list($rule->property('subtract-prefixes')), self::list($rule->property('subtract-suffixes'))),
+            'ShortClassName' => new ShortClassName($rule->intProperty('minimum'), self::list($rule->property('exceptions'))),
+            // PHPMD splits these exceptions without trimming them.
+            'ShortMethodName' => new ShortMethodName($rule->intProperty('minimum'), explode(',', $rule->property('exceptions'))),
+            'TooManyPublicMethods' => new TooManyPublicMethods($rule->intProperty('maxmethods'), $rule->property('ignorepattern')),
             'ShortVariable' => new ShortVariable($rule->intProperty('minimum'), self::list($rule->property('exceptions'))),
             // PHPMD compares class names without their leading backslash.
             'StaticAccess' => new StaticAccess(array_map(static fn (string $class): string => ltrim($class, '\\'), self::list($rule->property('exceptions'))), $rule->property('ignorepattern')),

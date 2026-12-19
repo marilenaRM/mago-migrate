@@ -9,21 +9,10 @@ use Mago\Sdk\Syntax\NodeKind;
 use Mago\Sdk\Syntax\SourceFile;
 
 /**
- * PHPMD checks the code of methods and functions; closures belong to the method around them.
+ * The method or function a PHPMD message names.
  */
 final class Scope
 {
-    public static function of(SourceFile $file, Node $node): ?Node
-    {
-        foreach ($file->getAncestors($node) as $ancestor) {
-            if (NodeKind::Method === $ancestor->kind || NodeKind::Function === $ancestor->kind) {
-                return $ancestor;
-            }
-        }
-
-        return null;
-    }
-
     public static function name(SourceFile $file, Node $scope): string
     {
         foreach ($file->getChildren($scope) as $child) {

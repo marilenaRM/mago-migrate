@@ -9,7 +9,11 @@ use Mago\Sdk\Linter\Rule;
 use Mago\Sdk\Linter\RuleDefinition;
 use Mago\Sdk\Reporting\Issue;
 use Mago\Sdk\Reporting\Level;
+use Mago\Sdk\Syntax\Node;
 use Mago\Sdk\Syntax\NodeKind;
+use Mago\Sdk\Syntax\SourceFile;
+use MagoMigrate\Extension\ClassLike;
+use MagoMigrate\Extension\Nodes;
 use MagoMigrate\Extension\Scope;
 
 /**
@@ -34,48 +38,49 @@ final class StaticAccess implements Rule
         private readonly array $exceptions = [],
         private readonly string $ignorePattern = '',
     ) {
-        // A warning would reach Mago through the worker's stdout.
-        if ('' !== $ignorePattern && false === @preg_match($ignorePattern, '')) {
-            throw new \InvalidArgumentException(\sprintf('StaticAccess ignorepattern "%s" is not a valid regular expression.', $ignorePattern));
-        }
+        ClassLike::assertPattern('StaticAccess', $ignorePattern);
     }
 
     public function getDefinition(): RuleDefinition
     {
-        return new RuleDefinition(self::CODE, 'PHPMD StaticAccess', 'Reports static method calls on a named class.', Level::Error, true, [NodeKind::StaticMethodCall, NodeKind::StaticMethodPartialApplication]);
+        return new RuleDefinition(self::CODE, 'PHPMD StaticAccess', 'Reports static method calls on a named class.', Level::Error, true, [NodeKind::Method, NodeKind::Function]);
     }
 
     public function lint(LintContext $context): void
     {
         $file = $context->file;
-        $scope = Scope::of($file, $context->node);
-        [$class, $method] = $context->getChildren() + [null, null];
-        if (null === $scope || null === $class || null === $method) {
-            return;
+        $scope = $context->node;
+        foreach (Nodes::within($file, $scope, NodeKind::StaticMethodCall, NodeKind::StaticMethodPartialApplication) as $call) {
+            if (Nodes::belongsTo($file, $call, $scope) && null !== $name = $this->reportedClass($file, $call)) {
+                $context->report(Issue::new(\sprintf("Avoid using static access to class '%s' in %s '%s'.", $name, Scope::kind($scope), Scope::name($file, $scope)), $call->span));
+            }
         }
+    }
 
-        $identifier = $file->getChildren($class)[0] ?? null;
-        if (null === $identifier || NodeKind::Identifier !== $identifier->kind) {
-            return;
+    private function reportedClass(SourceFile $file, Node $call): ?string
+    {
+        [$class, $method] = $file->getChildren($call) + [null, null];
+        $identifier = null === $class ? null : ($file->getChildren($class)[0] ?? null);
+        if (null === $method || null === $identifier || NodeKind::Identifier !== $identifier->kind) {
+            return null;
         }
 
         $name = ltrim($file->getResolvedName($identifier)->name ?? $file->getText($identifier), '\\');
-        if (\in_array($name, $this->exceptions, true) || $this->isChained($context)) {
-            return;
+        if (\in_array($name, $this->exceptions, true) || $this->isChained($file, $call)) {
+            return null;
         }
 
         if ('' !== $this->ignorePattern && 1 === preg_match($this->ignorePattern, $file->getText($method))) {
-            return;
+            return null;
         }
 
-        $context->report(Issue::new(\sprintf("Avoid using static access to class '%s' in %s '%s'.", $name, Scope::kind($scope), Scope::name($file, $scope)), $context->node->span));
+        return $name;
     }
 
     /** PHPMD reads `Foo::create()->run()` as one member chain whose first element is not the class. */
-    private function isChained(LintContext $context): bool
+    private function isChained(SourceFile $file, Node $node): bool
     {
-        $file = $context->file;
-        $call = $context->getParent();
+        $call = $file->getParent($node);
         $expression = null === $call ? null : $file->getParent($call);
         $member = null === $expression ? null : $file->getParent($expression);
         if (null === $member || !\in_array($member->kind, self::MEMBER_ACCESSES, true)) {
