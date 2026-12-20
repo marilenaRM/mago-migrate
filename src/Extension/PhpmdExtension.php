@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace MagoMigrate\Extension;
 
-use Mago\Sdk\Analyzer\Plugin;
 use Mago\Sdk\Extension;
 use Mago\Sdk\Linter\Rule as MagoRule;
+use MagoMigrate\Extension\Analyzer\ClassRule;
 use MagoMigrate\Extension\Analyzer\CouplingBetweenObjects;
+use MagoMigrate\Extension\Analyzer\DepthOfInheritance;
+use MagoMigrate\Extension\Analyzer\NumberOfChildren;
+use MagoMigrate\Extension\Analyzer\PhpmdAnalyzer;
 use MagoMigrate\Extension\Rule\BooleanGetMethodName;
 use MagoMigrate\Extension\Rule\CountInLoopExpression;
 use MagoMigrate\Extension\Rule\ExcessiveClassLength;
@@ -42,12 +45,14 @@ final class PhpmdExtension
         'BooleanGetMethodName' => BooleanGetMethodName::CODE,
         'CountInLoopExpression' => CountInLoopExpression::CODE,
         'CouplingBetweenObjects' => CouplingBetweenObjects::CODE,
+        'DepthOfInheritance' => DepthOfInheritance::CODE,
         'ExcessiveClassLength' => ExcessiveClassLength::CODE,
         'ExcessivePublicCount' => ExcessivePublicCount::CODE,
         'ExitExpression' => ExitExpression::CODE,
         'LongClassName' => LongClassName::CODE,
         'LongVariable' => LongVariable::CODE,
         'NPathComplexity' => NPathComplexity::CODE,
+        'NumberOfChildren' => NumberOfChildren::CODE,
         'ShortClassName' => ShortClassName::CODE,
         'ShortMethodName' => ShortMethodName::CODE,
         'ShortVariable' => ShortVariable::CODE,
@@ -76,25 +81,32 @@ final class PhpmdExtension
         /** @var array<string, array<string, string>> $rules */
         $rules = json_decode($value, true, flags: \JSON_THROW_ON_ERROR);
         $linterRules = [];
-        $analyzerPlugins = [];
+        $classRules = [];
         foreach ($rules as $name => $properties) {
             $rule = new Rule($name, $properties);
-            $plugin = self::plugin($rule);
-            if (null !== $plugin) {
-                $analyzerPlugins[] = $plugin;
+            $classRule = self::classRule($rule);
+            if (null !== $classRule) {
+                $classRules[] = $classRule;
             } else {
                 $linterRules[] = self::rule($rule);
             }
         }
 
+        $analyzerPlugins = [] === $classRules ? [] : [new PhpmdAnalyzer($classRules)];
+
         return new Extension(self::IDENTIFIER, 'PHPMD rules for Mago', '0.1.0', linterRules: $linterRules, analyzerPlugins: $analyzerPlugins);
     }
 
-    /** A rule that needs the class hierarchy, which only `mago analyze` holds, runs as an analyzer plugin. */
-    private static function plugin(Rule $rule): ?Plugin
+    /** A rule that needs the class hierarchy, which only `mago analyze` holds, runs in the analyzer plugin. */
+    private static function classRule(Rule $rule): ?ClassRule
     {
         return match ($rule->name) {
             'CouplingBetweenObjects' => new CouplingBetweenObjects($rule->intProperty('maximum')),
+            // Like PHPMD, a `maximum` property wins over `minimum` and reports above it, not at it.
+            'DepthOfInheritance' => isset($rule->properties['maximum'])
+                ? new DepthOfInheritance($rule->intProperty('maximum'), strict: true)
+                : new DepthOfInheritance($rule->intProperty('minimum')),
+            'NumberOfChildren' => new NumberOfChildren($rule->intProperty('minimum')),
             default => null,
         };
     }

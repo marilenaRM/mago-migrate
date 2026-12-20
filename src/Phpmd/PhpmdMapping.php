@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace MagoMigrate\Phpmd;
 
-use MagoMigrate\Extension\Analyzer\CouplingBetweenObjects;
+use MagoMigrate\Extension\Analyzer\PhpmdAnalyzer;
 use MagoMigrate\Extension\PhpmdExtension;
 use MagoMigrate\Mapping\Status;
 use MagoMigrate\Mapping\Translation;
@@ -36,6 +36,8 @@ final class PhpmdMapping
         'LongVariable' => ['maximum', 'subtract-prefixes', 'subtract-suffixes'],
         'NPathComplexity' => ['minimum'],
         'CouplingBetweenObjects' => ['maximum'],
+        'DepthOfInheritance' => ['minimum', 'maximum'],
+        'NumberOfChildren' => ['minimum'],
         'ShortClassName' => ['minimum', 'exceptions'],
         'ShortMethodName' => ['minimum', 'exceptions'],
         'ShortVariable' => ['minimum', 'exceptions'],
@@ -115,11 +117,10 @@ final class PhpmdMapping
                 'no-global' => self::ENABLED,
                 'no-request-variable' => self::ENABLED,
             ], notes: ['Mago only reports `$GLOBALS` and `$_REQUEST`, not `$_GET`, `$_POST`, `$_SERVER` and the other superglobals; it also reports the `global` keyword.']),
-            'NumberOfChildren', 'DepthOfInheritance', 'UnusedLocalVariable' => Translation::missing($name),
-            'CouplingBetweenObjects' => new Translation($name, Status::Equivalent, notes: [
-                'Runs as a PHP analyzer plugin of the mago-migrate PHPMD extension, in `mago analyze`: it needs the class hierarchy.',
-                'Like PDepend, it only follows the hierarchy of the project\'s own classes: a class implementing a vendor or built-in interface is still coupled to it.',
-            ], analyzerCodes: [CouplingBetweenObjects::ISSUE_CODE]),
+            'UnusedLocalVariable' => Translation::missing($name),
+            'CouplingBetweenObjects' => $this->analyzerExtension($name, 'Like PDepend, it only follows the hierarchy of the project\'s own classes: a class implementing a vendor or built-in interface is still coupled to it.'),
+            'DepthOfInheritance' => $this->analyzerExtension($name, 'Like PDepend, the first vendor or built-in parent counts twice and ends the chain.'),
+            'NumberOfChildren' => $this->analyzerExtension($name, 'Like PDepend, only the project\'s own classes count as children.'),
             default => isset(PhpmdExtension::CODES[$name])
                 ? $this->extension($name, Status::Equivalent, PhpmdExtension::CODES[$name])
                 : Translation::missing($name, 'Not a PHPMD built-in rule.'),
@@ -144,6 +145,11 @@ final class PhpmdMapping
     private function lint(string $sourceRule, Status $status, string $magoRule, array $options = [], string ...$notes): Translation
     {
         return new Translation($sourceRule, $status, [$magoRule => [...self::ENABLED, ...$options]], notes: array_values($notes));
+    }
+
+    private function analyzerExtension(string $sourceRule, string ...$notes): Translation
+    {
+        return new Translation($sourceRule, Status::Equivalent, notes: ['Runs as a PHP analyzer plugin of the mago-migrate PHPMD extension, in `mago analyze`: it needs the class hierarchy.', ...array_values($notes)], analyzerCodes: [PhpmdAnalyzer::issueCode(PhpmdExtension::CODES[$sourceRule])]);
     }
 
     private function extension(string $sourceRule, Status $status, string $code, string ...$notes): Translation
