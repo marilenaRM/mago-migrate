@@ -47,21 +47,29 @@ it, so PHPMD's `reportLevel = 10` becomes Mago's `method-threshold = 9`.
 
 Every migrated rule is enabled, some Mago rules being off by default, and set to the `Error` level,
 since PHPMD fails on any violation. The parity run lints the whole project with the generated
-configuration, as `mago lint` will run it.
+configuration, as `mago lint` will run it. A file PHPMD could not process is left out on both sides.
 
-On PHPMD's six built-in rulesets: 28 equivalent, 16 approximate, 1 missing. Run
+On PHPMD's six built-in rulesets: 28 equivalent, 17 approximate, none missing. Run
 `bin/mago-migrate phpmd cleancode,codesize,controversial,design,naming,unusedcode --report=/tmp/r.md`
 for the table.
 
 ## PHPMD rules as a Mago extension
 
-Mago has no check for sixteen of PHPMD's rules, so `mago-migrate` ships them in a Mago extension,
-`bin/phpmd-extension`. Thirteen are linter rules, run by `mago lint`:
+Mago has no check for seventeen of PHPMD's rules, so `mago-migrate` ships them in a Mago extension,
+`bin/phpmd-extension`. Fourteen are linter rules, run by `mago lint`:
 
 - naming: `ShortVariable`, `LongVariable`, `ShortMethodName`, `ShortClassName`, `LongClassName`,
   `BooleanGetMethodName`;
 - design and size: `StaticAccess`, `ExitExpression`, `CountInLoopExpression`, `NPathComplexity`,
-  `ExcessiveClassLength`, `ExcessivePublicCount`, `TooManyPublicMethods`.
+  `ExcessiveClassLength`, `ExcessivePublicCount`, `TooManyPublicMethods`;
+- unused code: `UnusedLocalVariable`.
+
+`UnusedLocalVariable` reads no data flow, like PHPMD: in a method or function, with its closures and
+anonymous classes, a name is unused when it appears once, or only on the left of `=` and the compound
+assignments (`+=`, `??=`, `= &`). Anywhere else counts as a use: `$a['k'] = 1`, `unset($a)`, `"${a}"`,
+a `compact('a')` argument, while a closure's `use ($a)` is no occurrence at all. PDepend's parser also
+reads a few static property accesses as a call named by a local variable, `new Foo::$bar()`,
+`Foo::$bar->baz()[0]`, `Foo::$bar[0]()` and `Foo::$bar()`, and the rule does the same.
 
 `CouplingBetweenObjects`, `NumberOfChildren` and `DepthOfInheritance` need the class hierarchy, which a
 linter rule does not see: they run in an analyzer plugin, by `mago analyze`, and their issues are named
@@ -146,9 +154,9 @@ All six built-in rulesets with their defaults, findings matched by file and line
 class they are reported on, as the two tools disagree on where a method starts):
 
 - `ExcessiveMethodLength`, `TooManyFields`, `ErrorControlOperator`: identical.
-- The sixteen extension rules: identical, messages included, among them `StaticAccess` (198),
+- The seventeen extension rules: identical, messages included, among them `StaticAccess` (198),
   `ShortVariable` (287), `NPathComplexity` (106), `CouplingBetweenObjects` (74), `LongVariable` (67),
-  `TooManyPublicMethods` (22), `NumberOfChildren` (2). With their thresholds at 0,
+  `TooManyPublicMethods` (22), `UnusedLocalVariable` (15), `NumberOfChildren` (2). With their thresholds at 0,
   `CouplingBetweenObjects`, `NumberOfChildren` and `DepthOfInheritance` give the same values as PHPMD
   for all 965 classes.
   With its threshold at 1, `NPathComplexity` gives the same count as PHPMD for all 4854 methods. The
@@ -161,6 +169,11 @@ class they are reported on, as the two tools disagree on where a method starts):
 - `MissingImport`: Mago reports 568 more, in type declarations and `catch` clauses.
 - `ExcessiveClassComplexity`: 24 classes PHPMD reports and Mago does not; PHPMD sums its methods'
   complexity, Mago measures the class.
+
+`UnusedLocalVariable` was also checked on the Symfony packages in Kimai's `vendor` (about 4,450 files):
+the same 160 findings as PHPMD, messages included. PHPMD took about 101 s, `mago lint` with the
+extension about 1.8 s, 0.8 s without it. PHPMD could not process eight of those files, which are left
+out, and three more stopped its whole run and were removed first.
 
 ## Limits
 
