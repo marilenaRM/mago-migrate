@@ -11,7 +11,8 @@ A configuration file can be translated in seconds. What the translation does not
 the new tool agrees with the old one. So `mago-migrate` does both: it writes the `mago.toml`, then runs
 both tools on your code and lists, rule by rule, the findings only one of them reports.
 
-PHPMD is the first source supported.
+Two sources are supported: PHPMD, whose rules become `mago lint` and `mago analyze` checks, and
+PHP-CS-Fixer, whose fixers become `mago fmt` settings and `mago lint` fixes.
 
 ## Usage
 
@@ -28,6 +29,14 @@ Compare PHPMD and Mago on your code (PHPMD must be installed):
 
 ```bash
 bin/mago-migrate parity phpmd phpmd.xml --path=src --report=PARITY.md
+```
+
+Translate a PHP-CS-Fixer configuration file, or a rule list as `--rules` takes it, and compare (PHP-CS-Fixer
+must be installed):
+
+```bash
+bin/mago-migrate php-cs-fixer .php-cs-fixer.dist.php --path=src --output=mago.toml --report=MIGRATION.md
+bin/mago-migrate parity php-cs-fixer .php-cs-fixer.dist.php --path=src --report=PARITY.md
 ```
 
 `--include=vendor` lets Mago read your dependencies for their types without reporting on them. The
@@ -151,6 +160,75 @@ class they are reported on, as the two tools disagree on where a method starts):
 - `ExcessiveClassComplexity`: 24 classes PHPMD reports and Mago does not; PHPMD sums its methods'
   complexity, Mago measures the class.
 
+## PHP-CS-Fixer
+
+A fixer becomes `mago fmt` settings, or a `mago lint` rule whose fix changes the same code. The
+configuration is read as PHP-CS-Fixer reads it: rule sets such as `@Symfony` expanded, each fixer's
+options resolved against its defaults, risky fixers refused unless the configuration allows them.
+
+The statuses mean what they mean for PHPMD, checked another way. A formatter has no findings to
+match: it rewrites code. For every fixer the mapping calls equivalent, the test suite takes the code
+samples PHP-CS-Fixer documents the fixer with, and checks on each sample the fixer changes that Mago
+reaches the code the fixer produces, and leaves the fixer nothing to change. A lint rule's fix must
+not do more than the fixer: Mago's `no-empty-loop` removes an empty loop where `empty_loop_body`
+only rewrites its body, so that fixer is missing. A fixer whose Mago rule only reports the code, such
+as `strict_comparison` and `identity-comparison`, is approximate, and the tests check that Mago
+reports every sample.
+
+On the common rule sets:
+
+| Set | Fixers | Equivalent | Approximate | Missing |
+|---|---|---|---|---|
+| `@PSR12` | 51 | 36 | 9 | 6 |
+| `@PER-CS` | 62 | 44 | 11 | 7 |
+| `@Symfony` | 151 | 75 | 18 | 58 |
+| `@Symfony` + `@Symfony:risky` | 191 | 78 | 22 | 91 |
+
+Of the 91 missing fixers in `@Symfony` + `@Symfony:risky`, 27 rewrite docblocks or PHPUnit tests
+(`phpdoc_*`, `php_unit_*`), which Mago leaves alone; most others rewrite code Mago has no fix for
+(`no_superfluous_phpdoc_tags`, `no_useless_concat_operator`, `fully_qualified_strict_types`,
+`global_namespace_import`…). Keep PHP-CS-Fixer for those, with only those rules.
+
+Mago's formatter prints the whole file, so it also formats what the configuration leaves free. Where
+Mago can leave such code as written, the generated configuration says so:
+
+- `print-width = 1000`: PHP-CS-Fixer never breaks a line for its length. At Mago's 120 columns, on
+  Symfony, PHP-CS-Fixer then wanted to join 576 broken `throw` statements back (`single_line_throw`)
+  and Mago rewrote 1486 files, against 844 at 1000 columns with the same other settings.
+- the `preserve-breaking-*` settings keep a construct broken over lines as written, unless a fixer
+  joins it (`method_argument_space` with `on_multiline: ensure_single_line`) or moves the break
+  (`operator_linebreak`). A fixer that only joins some calls, such as `single_line_throw`, leaves the
+  setting on for the others. Keeping argument and parameter lists broken cut the lines Mago removes
+  from 4392 to 2599 on Kimai, and from 6407 to 5037 on Symfony.
+- imports keep their order unless `ordered_imports` sorts them; empty bodies keep their closing brace
+  on its own line unless `single_line_empty_body` joins them; promoted constructor parameters are not
+  broken unless `multiline_promoted_properties` asks.
+- `php-version` comes from `require.php` in `composer.json`, as PHP-CS-Fixer takes it: without it
+  Mago prints the latest PHP's syntax, and turned `(new Finder())->files()` into PHP 8.4's
+  `new Finder()->files()` in Kimai, which requires PHP 8.2.
+
+The parity command runs Mago on a copy of the files the configuration's finder lists (`mago lint
+--fix`, then `mago fmt`), then PHP-CS-Fixer with the original configuration, before and after. It
+reports what PHP-CS-Fixer still changes after Mago and did not before, by fixer, and how many lines
+Mago rewrites in code PHP-CS-Fixer accepted: the one-time cost of the migration.
+
+### What the parity run found
+
+On Kimai's `src/` (1047 files, its own configuration: 112 fixers once expanded, 60 equivalent, 15
+approximate, 37 missing), PHP-CS-Fixer has nothing left to change after Mago. Mago reformats 422
+files (+3070/−2599 lines), mostly what the configuration leaves free; without the defaults above it
+reformatted 678 files (+9735/−6259) and broke 27 of them for PHP 8.2.
+
+On Symfony 6.4's `src/` (2968 files in its finder, `@Symfony` + `@Symfony:risky`: 204 fixers, 82
+equivalent, 22 approximate, 100 missing), PHP-CS-Fixer already changed 37 files before Mago, as its
+newer version disagrees with the code. After Mago, counting each fixer once per file, it
+finds 61 more changes: 27 for missing fixers (`no_useless_concat_operator` 11 files,
+`no_superfluous_phpdoc_tags` 8, `phpdoc_*`), 22 for approximate ones, and 12 for equivalent ones
+cleaning up after another fixer, such as `no_trailing_whitespace` after `phpdoc_trim`. Mago
+reformats 832 files (+6144/−5037).
+
+PHP-CS-Fixer checks Kimai's `src/` in about 14 s; `mago fmt --check` in about 0.1 s.
+
 ## Limits
 
 - Custom PHPMD rules (`<rule class="…">`) and rulesets outside PHPMD's own are listed, not migrated.
@@ -158,6 +236,12 @@ class they are reported on, as the two tools disagree on where a method starts):
   findings would show up as Mago-only in a parity run (Kimai has none, so this is untested).
 - Mago enables many rules by default and `mago analyze` reports type errors PHPMD never looked for;
   the generated `mago.toml` only configures the migrated rules.
+- PHP-CS-Fixer custom fixers are listed, not migrated.
+- The rule sets are expanded by the PHP-CS-Fixer mago-migrate installs. The parity command warns when
+  the workspace runs another minor version, whose sets may list other fixers.
+- The PHP-CS-Fixer statuses rest on PHP-CS-Fixer's own code samples, a few per fixer. A fixer can
+  agree on every sample and still differ on real code: the parity run on your code is the check that
+  counts.
 
 ## Development
 
