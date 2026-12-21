@@ -3,7 +3,9 @@
 
 declare(strict_types=1);
 
+use MagoMigrate\Deptrac\ConfigReader;
 use MagoMigrate\Deptrac\DeptracMigrator;
+use MagoMigrate\Deptrac\SkipBaseline;
 use MagoMigrate\Mago\ConfigWriter;
 use MagoMigrate\Parity\DeptracParityChecker;
 use MagoMigrate\Parity\DeptracRunner;
@@ -33,9 +35,11 @@ const USAGE = <<<'TXT'
           Mago reads the workspace's vendor directory for its types unless --include is given:
           without it, it cannot tell a method overriding a vendor class.
 
-      mago-migrate deptrac <deptrac.yaml> [--output=mago.toml] [--report=MIGRATION.md]
+      mago-migrate deptrac <deptrac.yaml> [--output=mago.toml] [--baseline=file] [--mago=bin] [--report=MIGRATION.md]
           Translate a Deptrac configuration into `mago guard` restrictions. Write the
           mago.toml next to the deptrac.yaml: its paths are relative to that directory.
+          With --output, the skip_violations go to a guard baseline, by default
+          mago-guard-baseline.toml next to it: this runs Mago once.
 
       mago-migrate parity deptrac <deptrac.yaml> [--deptrac=bin] [--mago=bin] [--report=PARITY.md]
           Run Deptrac and `mago guard` with the translated configuration from the
@@ -142,6 +146,11 @@ try {
 
         case 2 === count($positional) && 'deptrac' === $positional[0]:
             $migration = (new DeptracMigrator())->migrate($positional[1]);
+            if (null !== ($file = option($options, 'output')) && [] !== (new ConfigReader())->read($positional[1])->skipViolations) {
+                $baseline = option($options, 'baseline') ?? dirname($file).'/mago-guard-baseline.toml';
+                $mago = new MagoRunner(executable(option($options, 'mago')) ?? binary(dirname((string) realpath($positional[1])), 'mago'));
+                $migration = (new SkipBaseline($mago))->record($migration, $positional[1], $baseline);
+            }
             output(option($options, 'output'), (new ConfigWriter())->write($migration));
             if (null !== $report = option($options, 'report')) {
                 output($report, (new MarkdownReport())->render($migration));

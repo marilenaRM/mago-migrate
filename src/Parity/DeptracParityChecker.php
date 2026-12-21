@@ -7,6 +7,7 @@ namespace MagoMigrate\Parity;
 use MagoMigrate\Deptrac\Config;
 use MagoMigrate\Deptrac\ConfigReader;
 use MagoMigrate\Deptrac\LayerResolver;
+use MagoMigrate\Deptrac\SkipBaseline;
 use MagoMigrate\Deptrac\Symbol;
 use MagoMigrate\Deptrac\SymbolScanner;
 use MagoMigrate\Mago\ConfigWriter;
@@ -43,12 +44,16 @@ final readonly class DeptracParityChecker
         $config = $this->reader->read($file);
         $base = tempnam(sys_get_temp_dir(), 'mago-migrate-');
         $toml = $base.'.toml';
-        file_put_contents($toml, $this->writer->write($migration));
         try {
+            if (null === $migration->guardBaseline) {
+                $migration = (new SkipBaseline($this->mago, $this->writer, $this->reader, $this->scanner))->record($migration, $file, $base.'.baseline.toml');
+            }
+            file_put_contents($toml, $this->writer->write($migration));
             $deptracFindings = $this->deptrac->run($config->file, $config->baseDirectory, array_keys($config->layers));
             $magoFindings = $this->mago->guard($toml, $config->baseDirectory);
         } finally {
             @unlink($toml);
+            @unlink($base.'.baseline.toml');
             @unlink($base);
         }
 

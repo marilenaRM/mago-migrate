@@ -49,6 +49,9 @@ final class ConfigWriter
             if ([] !== $migration->excludes) {
                 $toml .= 'excludes = '.$this->value($migration->excludes)."\n";
             }
+            if (null !== $migration->guardBaseline) {
+                $toml .= 'baseline = '.$this->value($migration->guardBaseline)."\n";
+            }
             foreach ($restrictions as $restriction) {
                 $toml .= "\n[[guard.perimeter.restrictions]]\n";
                 foreach ($restriction as $key => $value) {

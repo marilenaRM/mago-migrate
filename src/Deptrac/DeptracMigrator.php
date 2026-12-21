@@ -74,7 +74,7 @@ final readonly class DeptracMigrator
 
         $unread = [];
         if ([] !== $config->skipViolations) {
-            $unread[] = \sprintf('skip_violations, for %d %s: Mago has no exception per class; record them in a baseline with `mago guard --generate-baseline`', \count($config->skipViolations), 1 === \count($config->skipViolations) ? 'class' : 'classes');
+            $unread[] = \sprintf('%s, for %d %s: Mago has no exception per class; `mago-migrate deptrac --output=mago.toml` records them in a guard baseline', SkipBaseline::SKIP_NOTE, \count($config->skipViolations), 1 === \count($config->skipViolations) ? 'class' : 'classes');
         }
         if ([] !== $overlapping) {
             $unread[] = \sprintf('%d %s in more than one layer, %s among them: Deptrac checks each of its layers', \count($overlapping), 1 === \count($overlapping) ? 'class is' : 'classes are', $overlapping[0]->name);
@@ -85,7 +85,7 @@ final readonly class DeptracMigrator
             $translations,
             $unread,
             $this->excludes($config, $files),
-            array_map(fn (string $path): string => $this->relative($config->baseDirectory, $config->absolute($path)), $config->paths),
+            array_map(fn (string $path): string => Paths::relative($config->baseDirectory, $config->absolute($path)), $config->paths),
             differences: [...self::NOTES, ...(\in_array('use', $config->types, true) ? [] : [self::USE_NOTE])],
         );
     }
@@ -175,24 +175,9 @@ final readonly class DeptracMigrator
                     $covering = $directory;
                 }
             }
-            $excludes[null === $covering ? $this->relative($config->baseDirectory, $file) : $this->relative($config->baseDirectory, $covering).'/**'] = true;
+            $excludes[null === $covering ? Paths::relative($config->baseDirectory, $file) : Paths::relative($config->baseDirectory, $covering).'/**'] = true;
         }
 
         return array_keys($excludes);
-    }
-
-    /**
-     * @param string $path an absolute path, as is $directory
-     */
-    private function relative(string $directory, string $path): string
-    {
-        $from = array_values(array_filter(explode('/', $directory), static fn (string $part): bool => '' !== $part));
-        $to = array_values(array_filter(explode('/', $path), static fn (string $part): bool => '' !== $part));
-        $common = 0;
-        while (isset($from[$common], $to[$common]) && $from[$common] === $to[$common]) {
-            ++$common;
-        }
-
-        return implode('/', [...array_fill(0, \count($from) - $common, '..'), ...\array_slice($to, $common)]) ?: '.';
     }
 }

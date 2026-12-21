@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MagoMigrate\Tests\Deptrac;
 
 use MagoMigrate\Deptrac\DeptracMigrator;
+use MagoMigrate\Deptrac\Paths;
 use MagoMigrate\Mapping\Migration;
 use MagoMigrate\Mapping\Status;
 use MagoMigrate\Mapping\Translation;
@@ -41,8 +42,8 @@ final class FixtureParityTest extends TestCase
                 'src/Ui/Widget.php:7 App\Infra\Db',
             ],
         ], self::differences($comparisons, 'sourceOnly'));
-        // Deptrac's skip_violations, which Mago has no counterpart for.
-        self::assertSame(['Layer Vendor' => ['src/Infra/Db.php:16 Acme\Lib\Client', 'src/Infra/Db.php:18 Acme\Lib\Client']], self::differences($comparisons, 'magoOnly'));
+        // Deptrac's skip_violations go to a guard baseline.
+        self::assertSame([], self::differences($comparisons, 'magoOnly'));
     }
 
     public function testAllowListsLeaveCodeOutsideTheLayersAlone(): void
@@ -70,9 +71,46 @@ final class FixtureParityTest extends TestCase
         self::assertContains('Layer Legacy is not translated: its uses of this layer are not checked.', $translations['Layer Infra']->notes);
         self::assertContains('Mago tells dependers apart by namespace only: the 1 of 2 classes of App\Ui in the layer are not checked as dependers.', $translations['Layer Ui']->notes);
         self::assertContains('Resolved against the classes found today: run the migration again when new namespaces join the layer.', $translations['Layer Infra']->notes);
-        self::assertSame(['skip_violations, for 1 class: Mago has no exception per class; record them in a baseline with `mago guard --generate-baseline`'], $migration->unsupported);
+        self::assertSame(['skip_violations, for 1 class: Mago has no exception per class; `mago-migrate deptrac --output=mago.toml` records them in a guard baseline'], $migration->unsupported);
         self::assertSame(['src/Tests/**'], $migration->excludes);
         self::assertSame(['src'], $migration->paths);
+    }
+
+    public function testRecordsTheSkippedViolationsInABaseline(): void
+    {
+        $output = (string) tempnam(sys_get_temp_dir(), 'mago-migrate-');
+        $baseline = $output.'.baseline.toml';
+        try {
+            exec(\sprintf('php %s deptrac %s --output=%s --baseline=%s 2>&1', escapeshellarg(__DIR__.'/../../bin/mago-migrate'), escapeshellarg(self::WORKSPACE.'/deptrac.yaml'), escapeshellarg($output), escapeshellarg($baseline)), $lines, $status);
+            self::assertSame(0, $status, implode("\n", $lines));
+
+            self::assertSame(<<<'TOML'
+                variant = "loose"
+
+                [[issues]]
+                file = "src/Infra/Db.php"
+                code = "disallowed-instantiation"
+                message = "Illegal dependency on `Acme\\Lib\\Client`"
+                count = 1
+
+                [[issues]]
+                file = "src/Infra/Db.php"
+                code = "disallowed-return-type"
+                message = "Illegal dependency on `Acme\\Lib\\Client`"
+                count = 1
+
+                [[issues]]
+                file = "src/Infra/Db.php"
+                code = "disallowed-use"
+                message = "Illegal dependency on `Acme\\Lib\\Client`"
+                count = 1
+
+                TOML, file_get_contents($baseline));
+            self::assertStringContainsString('baseline = "'.Paths::relative((string) realpath(self::WORKSPACE), (string) realpath($baseline)).'"', (string) file_get_contents($output));
+        } finally {
+            @unlink($output);
+            @unlink($baseline);
+        }
     }
 
     public function testEveryApproximateLayerExplainsItself(): void
