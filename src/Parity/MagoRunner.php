@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace MagoMigrate\Parity;
 
 /**
- * Runs `mago lint` and `mago analyze` with a given configuration and keeps the issues of the
- * codes asked for.
+ * Runs `mago lint`, `mago analyze` and `mago guard` with a given configuration and keeps the
+ * issues of the codes asked for.
  */
 final readonly class MagoRunner
 {
@@ -44,18 +44,34 @@ final readonly class MagoRunner
     }
 
     /**
-     * @param list<string> $codes
+     * @return list<Finding> every `mago guard` issue, its code as check and the symbol depended on as message
+     */
+    public function guard(string $config, string $workspace): array
+    {
+        $command = [$this->binary, '--workspace', $workspace, '--config', $config, '--no-version-check', '--colors', 'never', 'guard', '--reporting-format', 'json'];
+        $findings = [];
+        foreach ($this->read($this->process->run($command, $workspace, [0, 1])) as $finding) {
+            $symbol = 1 === preg_match('/`([^`]+)`/', $finding->message, $matches) ? ltrim($matches[1], '\\') : $finding->message;
+            $file = str_starts_with($finding->file, '/') ? $finding->file : $workspace.'/'.$finding->file;
+            $findings[] = new Finding(realpath($file) ?: $file, $finding->line, $finding->check, $symbol, $finding->endLine);
+        }
+
+        return $findings;
+    }
+
+    /**
+     * @param list<string>|null $codes null for every code
      *
      * @return list<Finding>
      */
-    private function read(string $output, array $codes): array
+    private function read(string $output, ?array $codes = null): array
     {
         /** @var array{issues: list<array{code: string, message: string, annotations: list<array{kind: string, span: array{file_id: array{path: string}, start: array{line: int}, end: array{line: int}}}>}>} $report */
         $report = json_decode($output, true, flags: \JSON_THROW_ON_ERROR);
 
         $findings = [];
         foreach ($report['issues'] as $issue) {
-            if (!\in_array($issue['code'], $codes, true) || [] === $issue['annotations']) {
+            if ((null !== $codes && !\in_array($issue['code'], $codes, true)) || [] === $issue['annotations']) {
                 continue;
             }
 

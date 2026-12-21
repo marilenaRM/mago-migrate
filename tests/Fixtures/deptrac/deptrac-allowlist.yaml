@@ -1,0 +1,45 @@
+# Every class in a layer Mago can select: restrictions shorter as allowlists.
+deptrac:
+  paths:
+    - ./src
+  exclude_files:
+    - '#/Tests/#'
+  layers:
+    - name: Root
+      collectors:
+        - type: classLike
+          value: ^App\\Base$
+    - name: Domain
+      collectors:
+        - type: classLike
+          value: ^App\\Domain\\.*
+    - name: Application
+      collectors:
+        - type: classLike
+          value: ^App\\Application\\.*
+    - name: Infra
+      collectors:
+        - type: classLike
+          value: ^App\\Infra\\.*
+    - name: Ui
+      collectors:
+        - type: classLike
+          value: ^App\\Ui\\.*
+    - name: Legacy
+      collectors:
+        - type: classLike
+          value: ^App\\Legacy\\.*
+    - name: Vendor
+      collectors:
+        - type: composer
+          composerPath: composer.json
+          composerLockPath: composer.lock
+          packages:
+            - acme/lib
+  ruleset:
+    Infra:
+      - Domain
+      - Application
+      - Vendor
+    Legacy:
+      - Root
