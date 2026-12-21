@@ -18,6 +18,7 @@ final readonly class Translation
      * @param array<string, bool>                            $analyzerSettings [analyzer] settings those codes need
      * @param list<string>                                   $notes
      * @param list<string>                                   $extensionCodes   the issue codes of Mago extension rules that take over
+     * @param array<string, bool|int|string>                 $formatterSettings [formatter] settings of `mago fmt` that take over
      * @param list<array<string, string|list<string>>>        $guardRestrictions `[[guard.perimeter.restrictions]]` entries that take over
      */
     public function __construct(
@@ -28,6 +29,7 @@ final readonly class Translation
         public array $analyzerSettings = [],
         public array $notes = [],
         public array $extensionCodes = [],
+        public array $formatterSettings = [],
         public array $guardRestrictions = [],
     ) {
     }
@@ -43,7 +45,7 @@ final readonly class Translation
      */
     public function with(array $notes, array $extensionCodes = []): self
     {
-        return new self($this->sourceRule, $this->status, $this->lintRules, $this->analyzerCodes, $this->analyzerSettings, $notes, array_values(array_unique([...$this->extensionCodes, ...$extensionCodes])), $this->guardRestrictions);
+        return new self($this->sourceRule, $this->status, $this->lintRules, $this->analyzerCodes, $this->analyzerSettings, $notes, array_values(array_unique([...$this->extensionCodes, ...$extensionCodes])), $this->formatterSettings, $this->guardRestrictions);
     }
 
     /**

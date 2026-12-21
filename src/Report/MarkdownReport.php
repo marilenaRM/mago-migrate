@@ -8,7 +8,9 @@ use MagoMigrate\Mapping\Migration;
 use MagoMigrate\Mapping\Status;
 use MagoMigrate\Mapping\Translation;
 use MagoMigrate\Parity\Comparison;
+use MagoMigrate\Parity\CsFixerParityChecker;
 use MagoMigrate\Parity\Finding;
+use MagoMigrate\Parity\FormattingParity;
 
 final class MarkdownReport
 {
@@ -17,7 +19,7 @@ final class MarkdownReport
     /**
      * @param list<Comparison>|null $comparisons null when no parity run was made
      */
-    public function render(Migration $migration, ?array $comparisons = null): string
+    public function render(Migration $migration, ?array $comparisons = null, ?FormattingParity $formatting = null): string
     {
         $count = \count($migration->translations);
         $markdown = \sprintf("# Migration of the %s to Mago\n\n", $migration->source);
@@ -33,8 +35,10 @@ final class MarkdownReport
             $markdown .= "\nFor a rule without a Mago check: keep running the source tool for it, or write it as a Mago extension.\n";
         }
 
-        if ([] === $migration->guardRestrictions()) {
-            $markdown .= "\nMago enables many more rules by default than the ones migrated here, and `mago analyze` reports type errors PHPMD never looked for. Disable what you do not want in the generated mago.toml.\n";
+        if ([] !== $migration->formatterSettings() || [] !== $this->formatted($migration)) {
+            $markdown .= $this->formatterUsage($migration);
+        } elseif ([] === $migration->guardRestrictions()) {
+            $markdown .= "\nMago enables many more rules by default than the ones migrated here, and `mago analyze` reports type errors the source tool never looked for. Disable what you do not want in the generated mago.toml.\n";
         }
 
         if ([] !== $migration->differences) {
@@ -66,6 +70,80 @@ final class MarkdownReport
 
         if (null !== $comparisons) {
             $markdown .= $this->parity($comparisons);
+        }
+
+        if (null !== $formatting) {
+            $markdown .= $this->formatting($migration, $formatting);
+        }
+
+        return $markdown;
+    }
+
+    /**
+     * @return list<Translation> the translations Mago's formatter takes over
+     */
+    private function formatted(Migration $migration): array
+    {
+        return array_values(array_filter($migration->translations, static fn (Translation $translation): bool => Status::Missing !== $translation->status && [] === $translation->magoCodes()));
+    }
+
+    private function formatterUsage(Migration $migration): string
+    {
+        $rules = array_keys($migration->lintRules());
+        $markdown = "\nMago's formatter prints the whole file: what the configuration leaves free, it formats its own way too. Run the parity command to see how much of your code that changes.\n";
+        if ([] !== $migration->formatterDefaults) {
+            $markdown .= "\nWhere it can, the generated configuration leaves that code as written: ".$this->options($migration->formatterDefaults).'. PHP-CS-Fixer never breaks a line for its length, joins lines or sorts imports unless a fixer asks; lower `print-width` if you want Mago to.'."\n";
+        }
+        $markdown .= "\nTo fix the code, as `php-cs-fixer fix` did:\n\n```bash\n";
+        if ([] !== $rules) {
+            $markdown .= 'mago lint --fix '.implode(' ', [...CsFixerParityChecker::fixFlags($migration), '--only', implode(',', $rules)])."\n";
+        }
+        $markdown .= "mago fmt\n```\n\nTo check it, as `php-cs-fixer fix --dry-run` did: `mago fmt --check`".([] === $rules ? '' : ' and `mago lint --only '.implode(',', $rules).'`').".\n";
+
+        return $markdown;
+    }
+
+    private function formatting(Migration $migration, FormattingParity $parity): string
+    {
+        $markdown = "\n## Parity\n\n";
+        $markdown .= \sprintf(
+            "Mago ran on a copy of the %d files; PHP-CS-Fixer, with the original configuration, checked them before and after.\n\n",
+            $parity->files,
+        );
+        $before = \count(array_unique(array_merge(...array_values($parity->before))));
+        if (0 !== $before) {
+            $markdown .= \sprintf("Before Mago, PHP-CS-Fixer would already change %d files: only what it changes after Mago and not before is counted below.\n\n", $before);
+        }
+        $markdown .= \sprintf(
+            "Reformatting: Mago changes %d of the %d files (%d lines added, %d removed). On code PHP-CS-Fixer already accepts, that is the cost of the migration, made once.\n",
+            \count($parity->changedFiles),
+            $parity->files,
+            $parity->addedLines,
+            $parity->removedLines,
+        );
+
+        $remaining = $parity->remaining();
+        if ([] === $remaining) {
+            return $markdown."\nPHP-CS-Fixer has nothing left to change after Mago.\n";
+        }
+
+        $markdown .= "\nWhat PHP-CS-Fixer still changes after Mago, by fixer. PHP-CS-Fixer runs its fixers one after the other: a fixer listed may only be cleaning up after another one.\n\n| Fixer | Status | Files |\n|---|---|---|\n";
+        $statuses = [];
+        foreach ($migration->translations as $translation) {
+            $statuses[$translation->sourceRule] = $translation->status->value;
+        }
+        foreach ($remaining as $fixer => $files) {
+            $markdown .= \sprintf("| %s | %s | %d |\n", $fixer, $statuses[$fixer] ?? '—', \count($files));
+        }
+
+        foreach ($remaining as $fixer => $files) {
+            $markdown .= \sprintf("\n### %s\n\n", $fixer);
+            foreach (\array_slice($files, 0, self::SAMPLE) as $file) {
+                $markdown .= '- `'.$file."`\n";
+            }
+            if (\count($files) > self::SAMPLE) {
+                $markdown .= \sprintf("- … %d more\n", \count($files) - self::SAMPLE);
+            }
         }
 
         return $markdown;
@@ -152,6 +230,10 @@ final class MarkdownReport
         }
         if ([] !== $translation->analyzerCodes) {
             return '`analyze:'.implode('`, `analyze:', $translation->analyzerCodes).'`';
+        }
+
+        if (Status::Missing !== $translation->status) {
+            return '`fmt`'.([] === $translation->formatterSettings ? '' : ' '.$this->options($translation->formatterSettings));
         }
 
         return '—';

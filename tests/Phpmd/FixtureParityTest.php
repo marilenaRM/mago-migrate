@@ -80,7 +80,26 @@ final class FixtureParityTest extends TestCase
     #[DataProvider('extensionRules')]
     public function testExtensionRuleWorksAlone(string $rule): void
     {
-        $properties = (new RulesetReader())->read(self::WORKSPACE.'/ruleset.xml')->get($rule)->properties ?? [];
+        self::assertAloneMatchesPhpmd($rule, (new RulesetReader())->read(self::WORKSPACE.'/ruleset.xml')->get($rule)->properties ?? []);
+    }
+
+    /** With `maximum`, PHPMD reports above the depth; the fixtures hold classes at it and above it. */
+    public function testDepthOfInheritanceWithMaximum(): void
+    {
+        self::assertAloneMatchesPhpmd('DepthOfInheritance', ['maximum' => '2']);
+    }
+
+    /** PHPMD allows a foreach operand, key and value with this property, and the names it lists. */
+    public function testUnusedLocalVariableWithProperties(): void
+    {
+        self::assertAloneMatchesPhpmd('UnusedLocalVariable', ['allow-unused-foreach-variables' => 'true', 'exceptions' => 'once,twice']);
+    }
+
+    /**
+     * @param array<string, string> $properties
+     */
+    private static function assertAloneMatchesPhpmd(string $rule, array $properties): void
+    {
         $sets = array_filter(['cleancode', 'codesize', 'controversial', 'design', 'naming', 'unusedcode'], static fn (string $set): bool => \in_array($rule, Catalogue::rulesIn($set), true));
         $set = reset($sets);
         $xml = \sprintf('<ruleset name="alone"><rule ref="rulesets/%s.xml/%s"><properties>', $set, $rule);

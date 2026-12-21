@@ -34,12 +34,17 @@ final readonly class ParityChecker
         file_put_contents($config, $this->writer->write($migration));
 
         try {
-            $sourceFindings = $this->phpmd->run($ruleset, $paths, $workspace);
+            $report = $this->phpmd->run($ruleset, $paths, $workspace);
             $magoFindings = $this->mago->run($config, $workspace, array_keys($migration->lintRules()), $this->analyzerCodes($migration), $migration->extensionCodes());
         } finally {
             @unlink($config);
             @unlink($base);
         }
+
+        // Both runners give real paths.
+        $processed = static fn (Finding $finding): bool => !\in_array($finding->file, $report->unprocessed, true);
+        $sourceFindings = array_values(array_filter($report->findings, $processed));
+        $magoFindings = array_values(array_filter($magoFindings, $processed));
 
         $comparisons = [];
         foreach ($this->groups($migration) as [$sourceRules, $magoCodes]) {
