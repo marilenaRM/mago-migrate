@@ -44,17 +44,22 @@ final readonly class Comparison
         // Same line first; then findings whose nodes overlap: PHPMD reports some on their enclosing method or class.
         $matched = [];
         $matchedMago = [];
-        $unmatched = [];
-        foreach ($source as $finding) {
-            $index = self::find($remaining, static fn (Finding $candidate): bool => $finding->location() === $candidate->location());
-            if (null === $index) {
-                $unmatched[] = $finding;
+        // Same message too first, for every finding: Deptrac and Mago report several dependencies on one line.
+        $sameLocation = [];
+        foreach ([true, false] as $sameMessage) {
+            $unmatched = [];
+            foreach ($sameMessage ? $source : $sameLocation as $finding) {
+                $index = self::find($remaining, static fn (Finding $candidate): bool => $finding->location() === $candidate->location() && (!$sameMessage || $finding->message === $candidate->message));
+                if (null === $index) {
+                    $unmatched[] = $finding;
 
-                continue;
+                    continue;
+                }
+                $matched[] = $finding;
+                $matchedMago[] = $remaining[$index];
+                array_splice($remaining, $index, 1);
             }
-            $matched[] = $finding;
-            $matchedMago[] = $remaining[$index];
-            array_splice($remaining, $index, 1);
+            $sameLocation = $unmatched;
         }
 
         // Overlapping nodes, closest first: a class-level finding must not take the method-level one inside it

@@ -18,6 +18,19 @@ final class ComparisonTest extends TestCase
         self::assertSame(['a.php:5'], array_map(static fn (Finding $finding) => $finding->location(), $comparison->magoOnly));
     }
 
+    public function testPairsTheSameMessageOnALineBeforeAnyOther(): void
+    {
+        // Deptrac reports a docblock type Mago does not see on the line of the signature Mago reports.
+        $comparison = Comparison::of(
+            ['Rule'],
+            ['code'],
+            [new Finding('a.php', 3, 'Rule', 'Docblock'), new Finding('a.php', 3, 'Rule', 'Parameter')],
+            [new Finding('a.php', 3, 'code', 'Parameter')],
+        );
+
+        self::assertSame(['Docblock'], array_map(static fn (Finding $finding) => $finding->message, $comparison->sourceOnly));
+    }
+
     public function testPairsOverlappingNodesClosestFirst(): void
     {
         // PHPMD reports a class (1-80) and a method (30-40) on their first lines; Mago on the names, a line further down.
