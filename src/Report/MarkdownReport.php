@@ -33,12 +33,23 @@ final class MarkdownReport
             $markdown .= "\nFor a rule without a Mago check: keep running the source tool for it, or write it as a Mago extension.\n";
         }
 
-        $markdown .= "\nMago enables many more rules by default than the ones migrated here, and `mago analyze` reports type errors PHPMD never looked for. Disable what you do not want in the generated mago.toml.\n";
+        if ([] === $migration->guardRestrictions()) {
+            $markdown .= "\nMago enables many more rules by default than the ones migrated here, and `mago analyze` reports type errors PHPMD never looked for. Disable what you do not want in the generated mago.toml.\n";
+        }
+
+        if ([] !== $migration->differences) {
+            $markdown .= "\n## Differences\n\nFor every rule:\n\n";
+            foreach ($migration->differences as $difference) {
+                $markdown .= '- '.$difference."\n";
+            }
+        }
 
         if ([] !== $migration->unsupported) {
-            $markdown .= "\n## Not read\n\nCustom rules and external rulesets are not migrated:\n\n";
-            foreach ($migration->unsupported as $reference) {
-                $markdown .= '- `'.$reference."`\n";
+            // A reference (a PHPMD custom rule) is a name; anything else explains itself.
+            $references = array_filter($migration->unsupported, static fn (string $item): bool => 1 !== preg_match('/\s/', $item));
+            $markdown .= "\n## Not migrated\n\n".(\count($references) === \count($migration->unsupported) ? "Custom rules and external rulesets are not migrated:\n\n" : '');
+            foreach ($migration->unsupported as $item) {
+                $markdown .= '- '.(\in_array($item, $references, true) ? '`'.$item.'`' : $item)."\n";
             }
         }
 
@@ -132,6 +143,11 @@ final class MarkdownReport
             return '`extension:'.implode('`, `extension:', $translation->extensionCodes).'`';
         }
 
+        if ([] !== $translation->guardRestrictions) {
+            $count = \count($translation->guardRestrictions);
+
+            return \sprintf('`guard`: %d %s, %s', $count, 1 === $count ? 'restriction' : 'restrictions', isset($translation->guardRestrictions[0]['allow-from']) ? 'allow-from' : 'deny-from');
+        }
         if ([] !== $translation->analyzerCodes) {
             return '`analyze:'.implode('`, `analyze:', $translation->analyzerCodes).'`';
         }

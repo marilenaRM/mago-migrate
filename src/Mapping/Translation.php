@@ -9,12 +9,16 @@ namespace MagoMigrate\Mapping;
  */
 final readonly class Translation
 {
+    /** The code a translation reports under when `mago guard` takes it over: guard issues are named after the kind of use, not the rule. */
+    public const string GUARD = 'guard';
+
     /**
      * @param array<string, array<string, bool|int|float|string|list<string>>> $lintRules the `mago lint` rules that take over, with their mago.toml options
      * @param list<string>                                   $analyzerCodes    the `mago analyze` issue codes that take over
      * @param array<string, bool>                            $analyzerSettings [analyzer] settings those codes need
      * @param list<string>                                   $notes
      * @param list<string>                                   $extensionCodes   the issue codes of Mago extension rules that take over
+     * @param list<array<string, string|list<string>>>        $guardRestrictions `[[guard.perimeter.restrictions]]` entries that take over
      */
     public function __construct(
         public string $sourceRule,
@@ -24,6 +28,7 @@ final readonly class Translation
         public array $analyzerSettings = [],
         public array $notes = [],
         public array $extensionCodes = [],
+        public array $guardRestrictions = [],
     ) {
     }
 
@@ -37,6 +42,6 @@ final readonly class Translation
      */
     public function magoCodes(): array
     {
-        return [...array_keys($this->lintRules), ...$this->extensionCodes, ...$this->analyzerCodes];
+        return [...array_keys($this->lintRules), ...$this->extensionCodes, ...$this->analyzerCodes, ...([] === $this->guardRestrictions ? [] : [self::GUARD])];
     }
 }

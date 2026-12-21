@@ -20,6 +20,7 @@ final readonly class Migration
      * @param list<string>      $paths
      * @param list<string>      $includes     code Mago reads for its types without reporting on it, such as vendor
      * @param array<string, array{command: list<string>, environment: array<string, string>}> $extensionHosts Mago extension workers to start, by name
+     * @param list<string>      $differences  what sets Mago apart from the source tool for every rule
      */
     public function __construct(
         public string $source,
@@ -29,6 +30,7 @@ final readonly class Migration
         public array $paths = [],
         public array $includes = [],
         public array $extensionHosts = [],
+        public array $differences = [],
     ) {
     }
 
@@ -61,11 +63,19 @@ final readonly class Migration
     }
 
     /**
+     * @return list<array<string, string|list<string>>>
+     */
+    public function guardRestrictions(): array
+    {
+        return array_merge(...array_map(static fn (Translation $translation): array => $translation->guardRestrictions, $this->translations));
+    }
+
+    /**
      * @param list<string> $paths
      */
     public function withPaths(array $paths): self
     {
-        return new self($this->source, $this->translations, $this->unsupported, $this->excludes, $paths, $this->includes, $this->extensionHosts);
+        return new self($this->source, $this->translations, $this->unsupported, $this->excludes, $paths, $this->includes, $this->extensionHosts, $this->differences);
     }
 
     /**

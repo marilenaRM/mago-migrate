@@ -22,23 +22,38 @@ final class ConfigWriter
             $toml .= [] === $migration->includes ? '' : 'includes = '.$this->value($migration->includes)."\n";
         }
 
-        if ([] !== $migration->excludes) {
-            $toml .= "\n[linter]\nexcludes = ".$this->value($migration->excludes)."\n";
+        $lintRules = $migration->lintRules();
+        $restrictions = $migration->guardRestrictions();
+        if ([] !== $lintRules || [] === $restrictions) {
+            if ([] !== $migration->excludes) {
+                $toml .= "\n[linter]\nexcludes = ".$this->value($migration->excludes)."\n";
+            }
+            $toml .= "\n[linter.rules]\n";
+            foreach ($lintRules as $rule => $options) {
+                $toml .= $rule.' = '.$this->inlineTable($options)."\n";
+            }
         }
-
-        $toml .= "\n[linter.rules]\n";
-        foreach ($migration->lintRules() as $rule => $options) {
-            $toml .= $rule.' = '.$this->inlineTable($options)."\n";
-        }
-
         $settings = $migration->analyzerSettings();
-        if ([] !== $settings || [] !== $migration->excludes) {
+        if ([] !== $settings || ([] !== $migration->excludes && [] === $restrictions)) {
             $toml .= "\n[analyzer]\n";
             if ([] !== $migration->excludes) {
                 $toml .= 'excludes = '.$this->value($migration->excludes)."\n";
             }
             foreach ($settings as $setting => $value) {
                 $toml .= $setting.' = '.$this->value($value)."\n";
+            }
+        }
+
+        if ([] !== $restrictions) {
+            $toml .= "\n[guard]\n";
+            if ([] !== $migration->excludes) {
+                $toml .= 'excludes = '.$this->value($migration->excludes)."\n";
+            }
+            foreach ($restrictions as $restriction) {
+                $toml .= "\n[[guard.perimeter.restrictions]]\n";
+                foreach ($restriction as $key => $value) {
+                    $toml .= $key.' = '.$this->value($value)."\n";
+                }
             }
         }
 

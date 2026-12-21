@@ -1,0 +1,51 @@
+deptrac:
+  paths:
+    - ./src
+  exclude_files:
+    - '#/Tests/#'
+  layers:
+    - name: Domain
+      collectors:
+        - type: classLike
+          value: ^App\\Domain\\.*
+    - name: Application
+      collectors:
+        - type: classNameRegex
+          value: '#^App\\Application\\.*#'
+    - name: Infra
+      collectors:
+        - type: directory
+          value: src/Infra/.*
+    - name: Ui
+      collectors:
+        - type: bool
+          must:
+            - type: classLike
+              value: ^App\\Ui\\.*
+          must_not:
+            - type: classLike
+              value: Helpers$
+    - name: Vendor
+      collectors:
+        - type: composer
+          composerPath: composer.json
+          composerLockPath: composer.lock
+          packages:
+            - acme/lib
+    - name: Legacy
+      collectors:
+        - type: extends
+          value: App\Base
+  ruleset:
+    Domain:
+      - Vendor
+    Application:
+      - Domain
+    Infra:
+      - +Application
+    Ui:
+      - Application
+    Legacy: ~
+  skip_violations:
+    App\Infra\Db:
+      - Acme\Lib\Client

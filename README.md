@@ -11,7 +11,7 @@ A configuration file can be translated in seconds. What the translation does not
 the new tool agrees with the old one. So `mago-migrate` does both: it writes the `mago.toml`, then runs
 both tools on your code and lists, rule by rule, the findings only one of them reports.
 
-PHPMD is the first source supported.
+PHPMD and Deptrac are supported.
 
 ## Usage
 
@@ -28,6 +28,14 @@ Compare PHPMD and Mago on your code (PHPMD must be installed):
 
 ```bash
 bin/mago-migrate parity phpmd phpmd.xml --path=src --report=PARITY.md
+```
+
+Translate a Deptrac configuration into `mago guard` restrictions, then compare the two (Deptrac must
+be installed). Write the `mago.toml` next to the `deptrac.yaml`: its paths are relative to it.
+
+```bash
+bin/mago-migrate deptrac deptrac.yaml --output=mago.toml --report=MIGRATION.md
+bin/mago-migrate parity deptrac deptrac.yaml --report=PARITY.md
 ```
 
 `--include=vendor` lets Mago read your dependencies for their types without reporting on them. The
@@ -151,9 +159,50 @@ class they are reported on, as the two tools disagree on where a method starts):
 - `ExcessiveClassComplexity`: 24 classes PHPMD reports and Mago does not; PHPMD sums its methods'
   complexity, Mago measures the class.
 
+## Deptrac layers as `mago guard` restrictions
+
+Deptrac allows by default: only a dependency from one layer onto a layer its ruleset does not list is a
+violation, and code outside every layer may use anything. Mago's perimeter rules are allowlists for a
+namespace, so they would forbid every unlisted dependency. Its restrictions match Deptrac instead:
+each layer becomes one `[[guard.perimeter.restrictions]]` per selector, with `deny-from` naming the
+layers that may not use it. When that list is longer than the one of the code allowed to use the
+layer, and every class sits in at most one layer Mago can select, the restriction is written with
+`allow-from` instead.
+
+How a layer is selected:
+
+- A pattern that is a namespace, `^App\\Domain\\.*`, and a `composer` collector become globs:
+  `App\Domain\**` for the classes depended on, `App\Domain\` for the code depending on them. They
+  hold for code written later.
+- Any other `classLike`, `className`, `classNameRegex`, `class`, `interface`, `trait`, `directory`,
+  `bool` or `layer` collector is resolved against the classes found today, and those classes grouped
+  into the fewest namespaces that hold nothing else. Run the migration again when a namespace joins
+  the layer.
+- Mago tells the code depending on a layer apart by namespace only: a class sharing its namespace with
+  a class of another layer, or of none, is not checked as a depender. The report names those.
+- `extends`, `implements`, `inherits`, `attribute`, `uses`, `method`, `functionName`, `glob` and the
+  other collectors that read the code itself are not translated: the layer is reported as missing, and
+  its uses of other layers go unchecked.
+- `skip_violations` has no counterpart: Mago reports them, and a baseline
+  (`mago guard --generate-baseline`) records them. A private collector is read as a public one.
+- Only `deptrac.yaml` (and older `depfile.yaml`) configurations are read, not `deptrac.php` ones.
+
+Every layer is approximate, for what Mago's guard does not count as a dependency: docblock types,
+`instanceof` and `catch`. Deptrac also reports a parent's dependencies again on each subclass in
+another layer, and Mago reports `use` statements, which Deptrac leaves out unless its analyser lists
+the `use` type.
+
+On [symfony/ai](https://github.com/symfony/ai) (99 layers, 1,173 classes in 1,258 files, 8 cores), the
+generated configuration has 120 restrictions, and with its own ruleset both tools report nothing.
+With a stricter ruleset (the agent component and the platform bridges may no longer use the platform
+component), Deptrac reports 7,836 violations, 5,376 once counted by file, line and class depended on.
+Mago reports 4,875 of those, and nothing else. The 501 left: 235 docblock types, 140 `instanceof`,
+123 inherited dependencies, 3 `catch`. Deptrac takes about 2.5 s, `mago guard` about 0.2 s.
+
 ## Limits
 
 - Custom PHPMD rules (`<rule class="…">`) and rulesets outside PHPMD's own are listed, not migrated.
+- Deptrac's limits are listed in its section above.
 - `@SuppressWarnings(PHPMD.…)` annotations are not translated to Mago's `@mago-expect`: suppressed
   findings would show up as Mago-only in a parity run (Kimai has none, so this is untested).
 - Mago enables many rules by default and `mago analyze` reports type errors PHPMD never looked for;

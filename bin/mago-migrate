@@ -3,7 +3,10 @@
 
 declare(strict_types=1);
 
+use MagoMigrate\Deptrac\DeptracMigrator;
 use MagoMigrate\Mago\ConfigWriter;
+use MagoMigrate\Parity\DeptracParityChecker;
+use MagoMigrate\Parity\DeptracRunner;
 use MagoMigrate\Parity\MagoRunner;
 use MagoMigrate\Parity\ParityChecker;
 use MagoMigrate\Parity\PhpmdRunner;
@@ -29,6 +32,14 @@ const USAGE = <<<'TXT'
           compare their findings, rule by rule. Paths are relative to the workspace.
           Mago reads the workspace's vendor directory for its types unless --include is given:
           without it, it cannot tell a method overriding a vendor class.
+
+      mago-migrate deptrac <deptrac.yaml> [--output=mago.toml] [--report=MIGRATION.md]
+          Translate a Deptrac configuration into `mago guard` restrictions. Write the
+          mago.toml next to the deptrac.yaml: its paths are relative to that directory.
+
+      mago-migrate parity deptrac <deptrac.yaml> [--deptrac=bin] [--mago=bin] [--report=PARITY.md]
+          Run Deptrac and `mago guard` with the translated configuration from the
+          directory of the deptrac.yaml and compare their violations, layer by layer.
 
     TXT;
 
@@ -126,6 +137,26 @@ try {
                 new MagoRunner(executable(option($options, 'mago')) ?? binary($workspace, 'mago')),
             );
             output(option($options, 'report'), (new MarkdownReport())->render($migration, $checker->check($migration, $ruleset, $workspace, $paths)));
+
+            exit(0);
+
+        case 2 === count($positional) && 'deptrac' === $positional[0]:
+            $migration = (new DeptracMigrator())->migrate($positional[1]);
+            output(option($options, 'output'), (new ConfigWriter())->write($migration));
+            if (null !== $report = option($options, 'report')) {
+                output($report, (new MarkdownReport())->render($migration));
+            }
+
+            exit(0);
+
+        case 3 === count($positional) && ['parity', 'deptrac'] === array_slice($positional, 0, 2):
+            $config = realpath($positional[2]) ?: throw new InvalidArgumentException(sprintf('%s does not exist.', $positional[2]));
+            $migration = (new DeptracMigrator())->migrate($config);
+            $checker = new DeptracParityChecker(
+                new DeptracRunner(executable(option($options, 'deptrac')) ?? binary(dirname($config), 'deptrac')),
+                new MagoRunner(executable(option($options, 'mago')) ?? binary(dirname($config), 'mago')),
+            );
+            output(option($options, 'report'), (new MarkdownReport())->render($migration, $checker->check($migration, $config)));
 
             exit(0);
 
