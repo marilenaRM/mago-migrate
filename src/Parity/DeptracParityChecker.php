@@ -10,6 +10,7 @@ use MagoMigrate\Deptrac\LayerResolver;
 use MagoMigrate\Deptrac\SkipBaseline;
 use MagoMigrate\Deptrac\Symbol;
 use MagoMigrate\Deptrac\SymbolScanner;
+use MagoMigrate\Extension\Deptrac\DeptracLayers;
 use MagoMigrate\Mago\ConfigWriter;
 use MagoMigrate\Mapping\Migration;
 use MagoMigrate\Mapping\Translation;
@@ -51,6 +52,14 @@ final readonly class DeptracParityChecker
             file_put_contents($toml, $this->writer->write($migration));
             $deptracFindings = $this->deptrac->run($config->file, $config->baseDirectory, array_keys($config->layers));
             $magoFindings = $this->mago->guard($toml, $config->baseDirectory);
+            $pluginFindings = [];
+            if ([] !== $migration->extensionHosts) {
+                foreach ($this->mago->analyzeIssues($toml, $config->baseDirectory, [DeptracLayers::ISSUE_CODE]) as $issue) {
+                    $violation = DeptracRunner::violation($issue->message, array_keys($config->layers))
+                        ?? throw new \RuntimeException(\sprintf('Unexpected plugin issue in %s: %s', $issue->file, $issue->message));
+                    $pluginFindings[] = new Finding($issue->file, $issue->line, 'Layer '.$violation[1], $violation[0], $issue->endLine);
+                }
+            }
         } finally {
             @unlink($toml);
             @unlink($base.'.baseline.toml');
@@ -61,7 +70,7 @@ final readonly class DeptracParityChecker
             $magoFindings = array_values(array_filter($magoFindings, static fn (Finding $finding): bool => self::USE_CODE !== $finding->check));
         }
         $deptracFindings = $this->unique($deptracFindings);
-        $magoFindings = $this->unique($this->label($magoFindings, $config));
+        $magoFindings = $this->unique([...$this->label($magoFindings, $config), ...$pluginFindings]);
 
         $comparisons = [];
         foreach ($migration->translations as $translation) {

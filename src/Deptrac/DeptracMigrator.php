@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace MagoMigrate\Deptrac;
 
+use MagoMigrate\Extension\Deptrac\DeptracLayers;
+use MagoMigrate\Extension\DeptracExtension;
 use MagoMigrate\Mapping\Migration;
 use MagoMigrate\Mapping\Status;
 use MagoMigrate\Mapping\Translation;
@@ -16,6 +18,10 @@ use MagoMigrate\Mapping\Translation;
  * perimeter rules are allowlists, but its restrictions forbid a dependency from given
  * namespaces and allow the rest: each layer becomes one restriction per selector, denied to
  * the layers that may not use it.
+ *
+ * What `mago guard` cannot check goes to the mago-migrate Deptrac plugin, which `mago analyze`
+ * runs: docblock types, `instanceof`, `catch`, classes guard cannot tell apart by namespace,
+ * layers selected by their inheritance, and private classes.
  */
 final readonly class DeptracMigrator
 {
@@ -25,6 +31,23 @@ final readonly class DeptracMigrator
         'Deptrac also reports a parent class\'s dependencies on each subclass; Mago reports them once, on the parent.',
         'Mago checks code outside classes (functions, a file\'s own code) by its namespace; Deptrac only when a collector takes functions or files.',
     ];
+
+    /** The same, once the plugin checks what guard does not read. */
+    public const array PLUGIN_NOTES = [
+        'Docblock types, `instanceof` and `catch` are checked by the mago-migrate Deptrac plugin, which `mago analyze` runs: run it with `mago guard`.',
+        'Deptrac also reports a parent class\'s dependencies on each subclass; Mago reports them once, on the parent.',
+        'Mago checks code outside classes (functions, a file\'s own code) by its namespace; Deptrac only when a collector takes functions or files.',
+    ];
+
+    public const string EXTENSION_HOST = 'mago-migrate-deptrac';
+
+    private const string NOT_DEPENDERS = 'are not checked as dependers.';
+
+    private const string PLUGIN_DEPENDERS = 'are checked as dependers by the plugin, under `mago analyze`.';
+
+    private const string PRIVATE_NOTE = 'A private collector is read as a public one: Mago lets the layers allowed to use this one use its private classes too.';
+
+    private const string PLUGIN_PRIVATE_NOTE = 'Guard reads a private collector as a public one; the plugin reports the other layers\' uses of its classes, under `mago analyze`.';
 
     public const string ONLY_DIFFERENCES = 'The differences for every layer only.';
 
@@ -36,9 +59,14 @@ final readonly class DeptracMigrator
     ) {
     }
 
-    public function migrate(string $file): Migration
+    /**
+     * @param string|null $extension the Deptrac plugin's worker, as Mago starts it from the configuration's directory; null leaves the plugin out
+     * @param string|null $pluginConfig the deptrac.yaml as the worker reads it; by default its name, next to the mago.toml
+     */
+    public function migrate(string $file, ?string $extension = 'vendor/bin/deptrac-extension', ?string $pluginConfig = null): Migration
     {
         $config = $this->reader->read($file);
+        $plugin = null !== $extension;
         [$symbols, $files, $namespaces] = $this->scanner->scan($config);
         $resolver = new LayerResolver($config);
         $builder = new SelectorBuilder($resolver, $config, $symbols);
@@ -64,12 +92,32 @@ final readonly class DeptracMigrator
             $canAllowList = $canAllowList && [] === $builder->layer($layer)->unselectable;
         }
 
+        // The plugin reads the inheritance: layers selected by it are checked there.
+        $pluginResolver = new LayerResolver($config, new NoHierarchy());
+        $checked = $plugin ? array_values(array_filter(array_keys($config->layers), static fn (string $layer): bool => [] === $pluginResolver->unsupportedCollectors($layer))) : $translatable;
+
         $translations = [];
         foreach (array_keys($config->layers) as $layer) {
             $unsupported = $resolver->unsupportedCollectors($layer);
-            $translations[] = [] === $unsupported
-                ? $this->translate($layer, $config, $builder, $translatable, $uncovered, $canAllowList, $kinds)
-                : Translation::missing('Layer '.$layer, \sprintf('Mago cannot select classes by these collectors: %s.', implode(', ', $unsupported)));
+            $translation = match (true) {
+                [] === $unsupported => $this->translate($layer, $config, $builder, $translatable, $checked, $uncovered, $canAllowList, $kinds),
+                \in_array($layer, $checked, true) => new Translation('Layer '.$layer, Status::Approximate, notes: [\sprintf('Its collectors (%s) read the inheritance: the plugin checks it, under `mago analyze`.', implode(', ', $unsupported))]),
+                default => Translation::missing('Layer '.$layer, \sprintf('Mago cannot select classes by these collectors: %s.', implode(', ', $plugin ? $pluginResolver->unsupportedCollectors($layer) : $unsupported))),
+            };
+            if ($plugin && Status::Missing !== $translation->status) {
+                $translation = $translation->with(array_map(static fn (string $note): string => str_replace([self::NOT_DEPENDERS, self::PRIVATE_NOTE], [self::PLUGIN_DEPENDERS, self::PLUGIN_PRIVATE_NOTE], $note), $translation->notes), [DeptracLayers::ISSUE_CODE]);
+            }
+            $translations[] = $translation;
+        }
+
+        $hosts = [];
+        if ($plugin) {
+            $unguarded = [];
+            foreach ($translatable as $layer) {
+                $unguarded = [...$unguarded, ...$builder->layer($layer)->unselectable];
+            }
+            $untranslated = array_values(array_diff(array_keys($config->layers), $translatable));
+            $hosts[self::EXTENSION_HOST] = ['command' => ['php', $extension], 'environment' => [DeptracExtension::VARIABLE => DeptracExtension::environment($pluginConfig ?? basename($config->file), array_values(array_unique($unguarded)), $untranslated)]];
         }
 
         $unread = [];
@@ -86,21 +134,24 @@ final readonly class DeptracMigrator
             $unread,
             $this->excludes($config, $files),
             array_map(fn (string $path): string => Paths::relative($config->baseDirectory, $config->absolute($path)), $config->paths),
-            differences: [...self::NOTES, ...(\in_array('use', $config->types, true) ? [] : [self::USE_NOTE])],
+            extensionHosts: $hosts,
+            differences: [...($plugin ? self::PLUGIN_NOTES : self::NOTES), ...(\in_array('use', $config->types, true) ? [] : [self::USE_NOTE])],
         );
     }
 
     /**
      * @param list<string> $translatable layers whose classes Mago can select
+     * @param list<string> $checked      layers checked by guard or by the plugin
      * @param list<string> $uncovered    source patterns of the code in no layer, which may depend on anything
      * @param list<string> $kinds
      */
-    private function translate(string $layer, Config $config, SelectorBuilder $builder, array $translatable, array $uncovered, bool $canAllowList, array $kinds): Translation
+    private function translate(string $layer, Config $config, SelectorBuilder $builder, array $translatable, array $checked, array $uncovered, bool $canAllowList, array $kinds): Translation
     {
         $target = $builder->layer($layer);
         $denied = [];
         $allowed = $target->sources;
         $notes = $target->notes;
+        $unchecked = [];
         foreach (array_keys($config->layers) as $other) {
             if ($other === $layer) {
                 continue;
@@ -108,7 +159,9 @@ final readonly class DeptracMigrator
             $isAllowed = \in_array($layer, $config->allowedLayers($other), true);
             if (!\in_array($other, $translatable, true)) {
                 if (!$isAllowed) {
-                    $notes[] = \sprintf('Layer %s is not translated: its uses of this layer are not checked.', $other);
+                    $unchecked[] = \in_array($other, $checked, true)
+                        ? \sprintf('Layer %s is selected by its inheritance: the plugin checks its uses of this layer, under `mago analyze`.', $other)
+                        : \sprintf('Layer %s is not translated: its uses of this layer are not checked.', $other);
                 }
 
                 continue;
@@ -120,9 +173,10 @@ final readonly class DeptracMigrator
             }
         }
         $denied = array_values(array_unique($denied));
+        $notes = [...$notes, ...$unchecked];
 
         if ([] === $denied) {
-            return new Translation('Layer '.$layer, Status::Approximate, notes: ['No layer is denied this one: nothing to check.']);
+            return new Translation('Layer '.$layer, Status::Approximate, notes: [] === $unchecked ? ['No layer is denied this one: nothing to check.'] : $unchecked);
         }
         if ([] === $target->targets) {
             return Translation::missing('Layer '.$layer, 'No class takes this layer today, so nothing selects it: run the migration again once one does.');

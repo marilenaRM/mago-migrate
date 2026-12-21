@@ -34,7 +34,8 @@ final class ConfigWriter
             }
         }
         $settings = $migration->analyzerSettings();
-        if ([] !== $settings || ([] !== $migration->excludes && [] === $restrictions)) {
+        // Analyzer plugins run on the files `mago analyze` reads: leave out the same ones.
+        if ([] !== $settings || ([] !== $migration->excludes && ([] === $restrictions || [] !== $migration->extensionHosts))) {
             $toml .= "\n[analyzer]\n";
             if ([] !== $migration->excludes) {
                 $toml .= 'excludes = '.$this->value($migration->excludes)."\n";

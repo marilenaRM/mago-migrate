@@ -5,22 +5,27 @@ declare(strict_types=1);
 namespace MagoMigrate\Deptrac;
 
 /**
- * Sorts symbols into layers the way Deptrac's collectors do, for the collectors that only
- * look at a class-like's name, kind and file.
+ * Sorts symbols into layers the way Deptrac's collectors do: those that only look at a
+ * class-like's name, kind and file, and with a hierarchy those that read its inheritance.
  */
 final class LayerResolver
 {
     /** Collector types this resolver evaluates; Deptrac's other collectors need the code's AST. */
     public const array SUPPORTED = ['classLike', 'className', 'classNameRegex', 'class', 'interface', 'trait', 'directory', 'composer', 'layer', 'bool'];
 
-    /** @var array<string, list<string>> */
-    private array $composerNamespaces = [];
+    /** Collector types a hierarchy lets this resolver evaluate too. */
+    public const array HIERARCHY = ['extends', 'implements', 'inherits', 'uses'];
+
+    /** @var array<string, list<string>> composer collector namespaces, by lock file and packages, for every resolver */
+    private static array $composerNamespaces = [];
 
     /** @var array<string, array<string, bool>> layers by symbol name, true for a public membership */
     private array $resolved = [];
 
-    public function __construct(private readonly Config $config)
-    {
+    public function __construct(
+        private readonly Config $config,
+        private readonly ?Hierarchy $hierarchy = null,
+    ) {
     }
 
     /**
@@ -83,6 +88,8 @@ final class LayerResolver
             'composer' => $this->inComposerPackages($collector, $symbol),
             'layer' => \is_string($value) && !\in_array($value, $visited, true) && $this->inLayer($value, $symbol, [...$visited, $value]),
             'bool' => $this->satisfiesBool($collector, $symbol, $visited),
+            'extends', 'implements', 'uses' => \is_string($value) && $this->inherits($symbol, $collector['type'], $value),
+            'inherits' => \is_string($value) && $this->inherits($symbol, null, $value),
             default => false,
         };
     }
@@ -97,9 +104,10 @@ final class LayerResolver
         $lock = \is_string($collector['composerLockPath'] ?? null) ? $collector['composerLockPath'] : 'composer.lock';
         $lock = str_starts_with($lock, '/') ? $lock : $this->config->baseDirectory.'/'.$lock;
         $packages = array_values(array_filter((array) ($collector['packages'] ?? []), \is_string(...)));
-        $key = $lock.'|'.implode(',', $packages);
-        if (isset($this->composerNamespaces[$key])) {
-            return $this->composerNamespaces[$key];
+        // Shared by the resolvers the plugin builds for each request: a rewritten lock file is read again.
+        $key = $lock.'|'.(@filemtime($lock) ?: '').'|'.implode(',', $packages);
+        if (isset(self::$composerNamespaces[$key])) {
+            return self::$composerNamespaces[$key];
         }
 
         $contents = @file_get_contents($lock);
@@ -130,7 +138,7 @@ final class LayerResolver
             }
         }
 
-        return $this->composerNamespaces[$key] = $namespaces;
+        return self::$composerNamespaces[$key] = $namespaces;
     }
 
     /**
@@ -142,7 +150,7 @@ final class LayerResolver
     private function unsupportedTypes(array $collector, array $visited): array
     {
         $type = \is_string($collector['type'] ?? null) ? $collector['type'] : '(no type)';
-        if (!\in_array($type, self::SUPPORTED, true)) {
+        if (!\in_array($type, self::SUPPORTED, true) && (null === $this->hierarchy || !\in_array($type, self::HIERARCHY, true))) {
             return [$type];
         }
         if ('layer' === $type && \is_string($collector['value'] ?? null)) {
@@ -160,6 +168,21 @@ final class LayerResolver
         }
 
         return [];
+    }
+
+    /**
+     * Deptrac compares the names as given: `value` is a class name, not a pattern.
+     */
+    private function inherits(Symbol $symbol, ?string $type, string $class): bool
+    {
+        $class = strtolower(ltrim($class, '\\'));
+        foreach ($this->hierarchy?->inherits($symbol->name) ?? [] as [$edge, $name]) {
+            if ((null === $type || $type === $edge) && $class === strtolower($name)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

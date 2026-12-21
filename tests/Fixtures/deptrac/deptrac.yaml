@@ -25,6 +25,9 @@ deptrac:
           must_not:
             - type: classLike
               value: Helpers$
+        - type: classLike
+          value: ^App\\UiInternal\\.*
+          private: true
     - name: Vendor
       collectors:
         - type: composer
@@ -36,6 +39,10 @@ deptrac:
       collectors:
         - type: extends
           value: App\Base
+    - name: Adapters
+      collectors:
+        - type: implements
+          value: App\Port\Port
   ruleset:
     Domain:
       - Vendor
@@ -43,9 +50,11 @@ deptrac:
       - Domain
     Infra:
       - +Application
+      - Ui
     Ui:
       - Application
     Legacy: ~
+    Adapters: ~
   skip_violations:
     App\Infra\Db:
       - Acme\Lib\Client

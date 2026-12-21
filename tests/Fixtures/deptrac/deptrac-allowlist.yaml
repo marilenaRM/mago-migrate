@@ -25,10 +25,20 @@ deptrac:
       collectors:
         - type: classLike
           value: ^App\\Ui\\.*
+        - type: classLike
+          value: ^App\\UiInternal\\.*
     - name: Legacy
       collectors:
         - type: classLike
           value: ^App\\Legacy\\.*
+    - name: Port
+      collectors:
+        - type: classLike
+          value: ^App\\Port\\.*
+    - name: Adapters
+      collectors:
+        - type: classLike
+          value: ^App\\Adapters\\.*
     - name: Vendor
       collectors:
         - type: composer

@@ -60,15 +60,30 @@ final readonly class DeptracRunner
                 if ('error' !== $message['type']) {
                     continue;
                 }
-                $to = 1 === preg_match(self::VIOLATION, $message['message'], $matches) ? self::dependedOn($matches['layers'], $layers) : null;
-                if (null === $to) {
+                $violation = self::violation($message['message'], $layers);
+                if (null === $violation) {
                     throw new \RuntimeException(\sprintf('Unexpected Deptrac error in %s: %s', $file, $message['message']));
                 }
-                $findings[] = new Finding(realpath((string) $file) ?: (string) $file, $message['line'], 'Layer '.$to, $matches['dependent']);
+                $findings[] = new Finding(realpath((string) $file) ?: (string) $file, $message['line'], 'Layer '.$violation[1], $violation[0]);
             }
         }
 
         return $findings;
+    }
+
+    /**
+     * @param list<string> $layers
+     *
+     * @return array{string, string}|null the class depended on and its layer, from a message in Deptrac's words
+     */
+    public static function violation(string $message, array $layers): ?array
+    {
+        if (1 !== preg_match(self::VIOLATION, $message, $matches)) {
+            return null;
+        }
+        $to = self::dependedOn($matches['layers'], $layers);
+
+        return null === $to ? null : [$matches['dependent'], $to];
     }
 
     /**

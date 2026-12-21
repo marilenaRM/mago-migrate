@@ -58,6 +58,23 @@ final readonly class MagoRunner
     }
 
     /**
+     * @param list<string> $codes
+     *
+     * @return list<Finding> the `mago analyze` issues of those codes as Mago reports them, on absolute paths
+     */
+    public function analyzeIssues(string $config, string $workspace, array $codes): array
+    {
+        $command = [$this->binary, '--workspace', $workspace, '--config', $config, '--no-version-check', '--colors', 'never', 'analyze', '--reporting-format', 'json'];
+        $findings = [];
+        foreach ($this->read($this->process->run($command, $workspace, [0, 1]), $codes) as $finding) {
+            $file = str_starts_with($finding->file, '/') ? $finding->file : $workspace.'/'.$finding->file;
+            $findings[] = new Finding(realpath($file) ?: $file, $finding->line, $finding->check, $finding->message, $finding->endLine);
+        }
+
+        return $findings;
+    }
+
+    /**
      * @return list<Finding> the issues of `mago guard` as it reports them, on absolute paths
      */
     public function guardIssues(string $config, string $workspace): array

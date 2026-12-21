@@ -139,14 +139,16 @@ final class MarkdownReport
             return implode(', ', $targets);
         }
 
-        if ([] !== $translation->extensionCodes) {
-            return '`extension:'.implode('`, `extension:', $translation->extensionCodes).'`';
-        }
-
+        $targets = [];
         if ([] !== $translation->guardRestrictions) {
             $count = \count($translation->guardRestrictions);
-
-            return \sprintf('`guard`: %d %s, %s', $count, 1 === $count ? 'restriction' : 'restrictions', isset($translation->guardRestrictions[0]['allow-from']) ? 'allow-from' : 'deny-from');
+            $targets[] = \sprintf('`guard`: %d %s, %s', $count, 1 === $count ? 'restriction' : 'restrictions', isset($translation->guardRestrictions[0]['allow-from']) ? 'allow-from' : 'deny-from');
+        }
+        if ([] !== $translation->extensionCodes) {
+            $targets[] = '`extension:'.implode('`, `extension:', $translation->extensionCodes).'`';
+        }
+        if ([] !== $targets) {
+            return implode(', ', $targets);
         }
         if ([] !== $translation->analyzerCodes) {
             return '`analyze:'.implode('`, `analyze:', $translation->analyzerCodes).'`';
