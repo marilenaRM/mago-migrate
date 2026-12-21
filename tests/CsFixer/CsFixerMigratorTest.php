@@ -51,6 +51,12 @@ final class CsFixerMigratorTest extends TestCase
         }
     }
 
+    public function testPrefersElseifForTheElseifFixer(): void
+    {
+        self::assertStringContainsString("prefer-elseif = true\n", (new ConfigWriter())->write((new CsFixerMigrator())->migrate('elseif')));
+        self::assertStringNotContainsString('prefer-elseif', (new ConfigWriter())->write((new CsFixerMigrator())->migrate('single_quote')));
+    }
+
     public function testReadsARuleList(): void
     {
         $migration = (new CsFixerMigrator())->migrate('@Symfony,-single_quote');

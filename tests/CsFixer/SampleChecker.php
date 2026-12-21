@@ -32,7 +32,8 @@ final class SampleChecker
 
     public function __construct(private readonly CsFixerMigrator $migrator = new CsFixerMigrator())
     {
-        $this->mago = \dirname(__DIR__, 2).'/vendor/bin/mago';
+        $binary = getenv('MAGO_MIGRATE_MAGO');
+        $this->mago = \is_string($binary) && '' !== $binary ? $binary : \dirname(__DIR__, 2).'/vendor/bin/mago';
         $this->directory = sys_get_temp_dir().'/mago-migrate-samples-'.getmypid();
         if (!is_dir($this->directory)) {
             mkdir($this->directory);
@@ -56,7 +57,7 @@ final class SampleChecker
     }
 
     /**
-     * @return list<array{sample: int, configuration: array<string, mixed>, status: Status, ok: bool, onlyReported: bool, reported: bool, mago: ?string, magoAfterFixer: ?string, fixer: string}>
+     * @return list<array{sample: int, configuration: array<string, mixed>, status: Status, ok: bool, onlyReported: bool, forkOnly: bool, reported: bool, mago: ?string, magoAfterFixer: ?string, fixer: string}>
      *                                                                                                                            one entry per sample the fixer changes and the mapping translates
      */
     public function check(FixerInterface $fixer): array
@@ -96,6 +97,7 @@ final class SampleChecker
             $results[] = [
                 'sample' => $index,
                 'onlyReported' => \in_array(CsFixerMapping::REPORTED, $translation->notes, true),
+                'forkOnly' => \in_array(CsFixerMapping::FORK_ONLY, $translation->notes, true),
                 'reported' => [] !== $translation->lintRules && $this->reports($code, $translation),
                 'configuration' => $configuration,
                 'status' => $translation->status,
