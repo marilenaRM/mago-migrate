@@ -58,17 +58,35 @@ final readonly class MagoRunner
     }
 
     /**
-     * @param list<string> $codes
+     * @param list<string>|null $codes null for every code
      *
      * @return list<Finding> the `mago analyze` issues of those codes as Mago reports them, on absolute paths
      */
-    public function analyzeIssues(string $config, string $workspace, array $codes): array
+    public function analyzeIssues(string $config, string $workspace, ?array $codes): array
     {
         $command = [$this->binary, '--workspace', $workspace, '--config', $config, '--no-version-check', '--colors', 'never', 'analyze', '--reporting-format', 'json'];
         $findings = [];
         foreach ($this->read($this->process->run($command, $workspace, [0, 1]), $codes) as $finding) {
             $file = str_starts_with($finding->file, '/') ? $finding->file : $workspace.'/'.$finding->file;
             $findings[] = new Finding(realpath($file) ?: $file, $finding->line, $finding->check, $finding->message, $finding->endLine, $finding->reason);
+        }
+
+        return $findings;
+    }
+
+    /**
+     * `mago analyze` alone, keeping the issues whose code starts with $codePrefix, the prefix left out:
+     * an analyzer plugin's codes are its own identifiers, unknown in advance.
+     *
+     * @return list<Finding> on absolute paths
+     */
+    public function analyze(string $config, string $workspace, string $codePrefix): array
+    {
+        $findings = [];
+        foreach ($this->analyzeIssues($config, $workspace, null) as $finding) {
+            if (str_starts_with($finding->check, $codePrefix)) {
+                $findings[] = new Finding($finding->file, $finding->line, substr($finding->check, \strlen($codePrefix)), $finding->message, $finding->endLine);
+            }
         }
 
         return $findings;

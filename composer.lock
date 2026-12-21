@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "fc557c3bdb7ba677fb0b5b6c1d33e137",
+    "content-hash": "a36c00d048ea1006d38f94c3db069e6e",
     "packages": [
         {
             "name": "carthage-software/mago",
@@ -1327,6 +1327,59 @@
                 "source": "https://github.com/JetBrains/phpstorm-stubs/tree/v2026.3"
             },
             "time": "2026-10-19T10:54:17+00:00"
+        },
+        {
+            "name": "marilena/mago-phpstan-bridge",
+            "version": "dev-main",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/marilenaRM/mago-phpstan-bridge.git",
+                "reference": "b54055aa21e8c8ebdfafe20d889749c18e505954"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/marilenaRM/mago-phpstan-bridge/zipball/b54055aa21e8c8ebdfafe20d889749c18e505954",
+                "reference": "b54055aa21e8c8ebdfafe20d889749c18e505954",
+                "shasum": ""
+            },
+            "require": {
+                "carthage-software/mago": "^1.67",
+                "php": ">=8.3",
+                "phpstan/phpstan": "^2.4"
+            },
+            "default-branch": true,
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "MagoPhpstanBridge\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "MagoPhpstanBridge\\Example\\": "examples/"
+                }
+            },
+            "scripts": {
+                "stan": [
+                    "phpstan analyse"
+                ],
+                "parity": [
+                    "@php bin/compare.php fixtures"
+                ],
+                "qa": [
+                    "@stan",
+                    "@parity"
+                ]
+            },
+            "license": [
+                "MIT"
+            ],
+            "description": "Run PHPStan rules inside Mago: Mago infers the types, PHPStan's rules and class reflection do the rest.",
+            "support": {
+                "source": "https://github.com/marilenaRM/mago-phpstan-bridge/tree/main",
+                "issues": "https://github.com/marilenaRM/mago-phpstan-bridge/issues"
+            },
+            "time": "2026-12-21T09:22:58+00:00"
         },
         {
             "name": "nikic/php-parser",
@@ -5625,7 +5678,9 @@
     ],
     "aliases": [],
     "minimum-stability": "stable",
-    "stability-flags": {},
+    "stability-flags": {
+        "marilena/mago-phpstan-bridge": 20
+    },
     "prefer-stable": false,
     "prefer-lowest": false,
     "platform": {

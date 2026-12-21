@@ -18,16 +18,18 @@ final class MarkdownReport
 
     /**
      * @param list<Comparison>|null $comparisons null when no parity run was made
+     * @param string                $matchedBy   what two findings share to be the same
      */
-    public function render(Migration $migration, ?array $comparisons = null, ?FormattingParity $formatting = null): string
+    public function render(Migration $migration, ?array $comparisons = null, ?FormattingParity $formatting = null, string $matchedBy = 'file and line'): string
     {
         $count = \count($migration->translations);
         $markdown = \sprintf("# Migration of the %s to Mago\n\n", $migration->source);
         $markdown .= \sprintf(
-            "%d rules: %d equivalent, %d approximate, %d without a Mago check.\n",
+            "%d rules: %d equivalent, %d approximate, %s%d without a Mago check.\n",
             $count,
             \count($migration->withStatus(Status::Equivalent)),
             \count($migration->withStatus(Status::Approximate)),
+            [] === $migration->withStatus(Status::Bridged) ? '' : \count($migration->withStatus(Status::Bridged)).' run through mago-phpstan-bridge, ',
             \count($migration->withStatus(Status::Missing)),
         );
 
@@ -69,7 +71,7 @@ final class MarkdownReport
         }
 
         if (null !== $comparisons) {
-            $markdown .= $this->parity($comparisons);
+            $markdown .= $this->parity($comparisons, $matchedBy);
         }
 
         if (null !== $formatting) {
@@ -152,9 +154,9 @@ final class MarkdownReport
     /**
      * @param list<Comparison> $comparisons
      */
-    private function parity(array $comparisons): string
+    private function parity(array $comparisons, string $matchedBy): string
     {
-        $markdown = "\n## Parity\n\nFindings matched by file and line.\n\n| Rules | Mago | Both | Source only | Mago only |\n|---|---|---|---|---|\n";
+        $markdown = "\n## Parity\n\nFindings matched by ".$matchedBy.".\n\n| Rules | Mago | Both | Source only | Mago only |\n|---|---|---|---|---|\n";
         foreach ($comparisons as $comparison) {
             $markdown .= \sprintf(
                 "| %s | %s | %d | %d | %d |\n",

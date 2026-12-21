@@ -20,8 +20,12 @@ use MagoMigrate\Parity\DeptracRunner;
 use MagoMigrate\Parity\MagoRunner;
 use MagoMigrate\Parity\ParityChecker;
 use MagoMigrate\Parity\PhpmdRunner;
+use MagoMigrate\Parity\PhpstanParityChecker;
+use MagoMigrate\Parity\PhpstanRunner;
 use MagoMigrate\Parity\ProcessRunner;
 use MagoMigrate\Phpmd\PhpmdMigrator;
+use MagoMigrate\Phpstan\BridgeListing;
+use MagoMigrate\Phpstan\PhpstanMigrator;
 use MagoMigrate\Report\MarkdownReport;
 
 foreach ([__DIR__.'/../vendor/autoload.php', __DIR__.'/../../../autoload.php'] as $autoload) {
@@ -74,6 +78,15 @@ const USAGE = <<<'TXT'
           Run phpArkitect, `mago guard` and the plugin with the translated configuration from
           the directory of the phparkitect.php and compare their violations, rule by rule.
 
+      mago-migrate phpstan <phpstan.neon> [--path=src]... [--include=vendor]... [--bridge=worker.php] [--output=mago.toml] [--report=MIGRATION.md]
+          Run the configuration's custom rules inside `mago analyze` through mago-phpstan-bridge,
+          from the current directory, the project root. The paths are PHPStan's unless --path is given.
+          The bridge is looked for in vendor/marilena/mago-phpstan-bridge unless --bridge is given.
+
+      mago-migrate parity phpstan <phpstan.neon> [--workspace=.] [--include=vendor]... [--bridge=worker.php] [--phpstan=bin] [--mago=bin] [--report=PARITY.md]
+          Run PHPStan on the rules the bridge runs, and Mago with the migrated configuration,
+          and compare their findings by file, line, identifier and message.
+
     TXT;
 
 /**
@@ -113,6 +126,23 @@ function binary(string $workspace, string $name): string
     }
 
     throw new RuntimeException(sprintf('No %s binary found; pass --%s=path/to/%1$s.', $name, $name));
+}
+
+/**
+ * The bridge's worker: --bridge, else the workspace's or mago-migrate's own Composer dependency.
+ */
+function bridge(string $workspace, ?string $option): string
+{
+    if (null !== $option) {
+        return executable($option) ?? throw new InvalidArgumentException('No bridge given.');
+    }
+    foreach ([$workspace.'/vendor/marilena/mago-phpstan-bridge/worker.php', __DIR__.'/../vendor/marilena/mago-phpstan-bridge/worker.php'] as $candidate) {
+        if (is_file($candidate)) {
+            return (string) realpath($candidate);
+        }
+    }
+
+    throw new RuntimeException('mago-phpstan-bridge is not installed; pass --bridge=path/to/worker.php.');
 }
 
 /**
@@ -256,6 +286,46 @@ try {
                 loader: $loader,
             );
             output(option($options, 'report'), (new MarkdownReport())->render($migration, $checker->check($migration, $config)));
+
+            exit(0);
+
+        case 2 === count($positional) && 'phpstan' === $positional[0]:
+            $workspace = (string) getcwd();
+            $config = executable($positional[1]) ?? throw new InvalidArgumentException('No PHPStan configuration given.');
+            $worker = bridge($workspace, option($options, 'bridge'));
+            $migration = (new PhpstanMigrator())->migrate(
+                BridgeListing::read($worker, $config, $workspace),
+                $workspace,
+                PhpstanMigrator::relative($worker, $workspace),
+                PhpstanMigrator::relative($config, $workspace),
+                $paths,
+                $options['include'] ?? (is_dir($workspace.'/vendor') ? ['vendor'] : []),
+            );
+            output(option($options, 'output'), (new ConfigWriter())->write($migration));
+            if (null !== $report = option($options, 'report')) {
+                output($report, (new MarkdownReport())->render($migration));
+            }
+
+            exit(0);
+
+        case 3 === count($positional) && ['parity', 'phpstan'] === array_slice($positional, 0, 2):
+            $workspace = realpath(option($options, 'workspace', '.') ?? '.') ?: throw new InvalidArgumentException('The workspace does not exist.');
+            $config = executable($positional[2]) ?? throw new InvalidArgumentException('No PHPStan configuration given.');
+            $worker = bridge($workspace, option($options, 'bridge'));
+            // Absolute paths and an explicit working directory: Mago reads the configuration from a temporary file.
+            $migration = (new PhpstanMigrator())->migrate(
+                BridgeListing::read($worker, $config, $workspace),
+                $workspace,
+                $worker,
+                $config,
+                includes: $options['include'] ?? (is_dir($workspace.'/vendor') ? ['vendor'] : []),
+                workingDirectory: $workspace,
+            );
+            $checker = new PhpstanParityChecker(
+                new PhpstanRunner(executable(option($options, 'phpstan')) ?? binary($workspace, 'phpstan')),
+                new MagoRunner(executable(option($options, 'mago')) ?? binary($workspace, 'mago')),
+            );
+            output(option($options, 'report'), (new MarkdownReport())->render($migration, $checker->check($migration, $config, dirname($worker), $workspace), matchedBy: 'file, line, identifier and message'));
 
             exit(0);
 

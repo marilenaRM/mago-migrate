@@ -9,10 +9,11 @@ final class ProcessRunner
     /**
      * @param list<string> $command
      * @param list<int>    $successCodes
+     * @param array<string, string> $environment added to the current process's
      *
      * @return string the command's standard output
      */
-    public function run(array $command, string $workingDirectory, array $successCodes = [0]): string
+    public function run(array $command, string $workingDirectory, array $successCodes = [0], array $environment = []): string
     {
         // Files, not pipes: a tool filling one pipe while the other is read would block forever.
         $stdout = tmpfile();
@@ -21,7 +22,7 @@ final class ProcessRunner
             throw new \RuntimeException('Cannot create temporary files for a process output.');
         }
 
-        $process = proc_open($command, [1 => $stdout, 2 => $stderr], $pipes, $workingDirectory);
+        $process = proc_open($command, [1 => $stdout, 2 => $stderr], $pipes, $workingDirectory, [] === $environment ? null : [...getenv(), ...$environment]);
         if (false === $process) {
             throw new \RuntimeException(\sprintf('Cannot start "%s".', $command[0]));
         }

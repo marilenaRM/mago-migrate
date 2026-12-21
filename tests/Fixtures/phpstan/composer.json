@@ -1,0 +1,5 @@
+{
+    "name": "mago-migrate/phpstan-fixture",
+    "description": "A project with its own PHPStan rule; vendor/autoload.php stands in for Composer's.",
+    "license": "MIT"
+}
