@@ -14,8 +14,9 @@ deptrac:
           value: '#^App\\Application\\.*#'
     - name: Infra
       collectors:
+        # An absolute path: the plugin must see the real path of each file, wherever Mago starts it.
         - type: directory
-          value: src/Infra/.*
+          value: '%projectDirectory%/src/Infra/.*'
     - name: Ui
       collectors:
         - type: bool

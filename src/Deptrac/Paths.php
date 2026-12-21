@@ -22,6 +22,18 @@ final class Paths
     }
 
     /**
+     * A file as Mago names it in a baseline: relative to the workspace, or by its absolute path outside it.
+     *
+     * @param string $path an absolute path, as is $workspace
+     */
+    public static function inWorkspace(string $workspace, string $path): string
+    {
+        $prefix = rtrim($workspace, '/').'/';
+
+        return str_starts_with($path, $prefix) ? substr($path, \strlen($prefix)) : $path;
+    }
+
+    /**
      * The files a tool leaves out, relative to its configuration's directory: a directory under it whose
      * PHP files are all left out becomes `directory/**`. Mago ignores a glob that climbs out of
      * its workspace, so files outside it are listed one by one.

@@ -154,6 +154,16 @@ final class FixtureParityTest extends TestCase
         }
     }
 
+    public function testTheBaselineSkipsFilesOutsideTheConfigurationsDirectory(): void
+    {
+        // config/deptrac.yaml reads ../src: Mago names those files by their absolute path, in the baseline too.
+        $comparisons = self::comparisons('config/deptrac.yaml', plugin: false);
+
+        self::assertSame([1, 2, 1], array_map(static fn (Comparison $comparison): int => \count($comparison->matched), array_values($comparisons)));
+        self::assertSame([], self::differences($comparisons, 'sourceOnly'));
+        self::assertSame([], self::differences($comparisons, 'magoOnly'));
+    }
+
     public function testEveryApproximateLayerExplainsItself(): void
     {
         foreach (['deptrac.yaml', 'deptrac-allowlist.yaml'] as $file) {
