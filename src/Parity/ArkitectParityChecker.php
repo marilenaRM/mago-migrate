@@ -4,21 +4,13 @@ declare(strict_types=1);
 
 namespace MagoMigrate\Parity;
 
-use Arkitect\Analyzer\ClassDependency;
-use Arkitect\Analyzer\ClassDescription;
-use Arkitect\Analyzer\FullyQualifiedClassName;
-use Arkitect\Expression\ForClasses\DependsOnlyOnTheseNamespaces;
-use Arkitect\Expression\ForClasses\NotDependsOnTheseNamespaces;
-use Arkitect\Expression\ForClasses\NotHaveDependencyOutsideNamespace;
-use Arkitect\Rules\Violation;
-use Arkitect\Rules\Violations;
-use MagoMigrate\Arkitect\ArkitectMigrator;
+use MagoMigrate\Arkitect\ArkitectBaseline;
 use MagoMigrate\Arkitect\ClassIndex;
 use MagoMigrate\Arkitect\Config;
 use MagoMigrate\Arkitect\ConfigLoader;
+use MagoMigrate\Arkitect\GuardViolations;
 use MagoMigrate\Arkitect\Rule;
 use MagoMigrate\Extension\Arkitect\ArkitectRules;
-use MagoMigrate\Extension\ArkitectExtension;
 use MagoMigrate\Mago\ConfigWriter;
 use MagoMigrate\Mapping\Migration;
 
@@ -33,11 +25,6 @@ use MagoMigrate\Mapping\Migration;
  */
 final readonly class ArkitectParityChecker
 {
-    /** Mago reports a `use` statement apart from the code using the class. */
-    private const string USE_CODE = 'disallowed-use';
-
-    private const string EXTENDS_CODE = 'disallowed-extends';
-
     public function __construct(
         private ArkitectRunner $arkitect,
         private MagoRunner $mago,
@@ -59,27 +46,33 @@ final readonly class ArkitectParityChecker
             $labels[$rule->index] = $rule->label();
         }
 
-        $toml = tempnam(sys_get_temp_dir(), 'mago-migrate-').'.toml';
+        $base = tempnam(sys_get_temp_dir(), 'mago-migrate-');
+        $toml = $base.'.toml';
+        $baseline = $config->directory().'/'.ArkitectBaseline::FILE;
         try {
+            // Both tools skip what the baseline holds.
+            $migration = (new ArkitectBaseline($this->mago, $this->writer, $this->loader))->record($migration, $config->file, $config->directory(), $base.'.baseline.toml');
+            // The mago.toml is a temporary file: the worker runs in the workspace, as Mago would start it next to the project's.
+            $migration = $migration->withExtensionHosts(array_map(static fn (array $host): array => ['workingDirectory' => $config->directory()] + $host, $migration->extensionHosts));
             file_put_contents($toml, $this->writer->write($migration));
-            $arkitect = $this->arkitect->run($config->file, $config->directory());
+            $arkitect = $this->arkitect->run($config->file, $config->directory(), is_file($baseline) ? $baseline : null);
             $guard = [] === $migration->guardRestrictions() && [] === $migration->guardRules() ? [] : $this->mago->guardIssues($toml, $config->directory());
             $plugin = [] === $migration->extensionHosts ? [] : $this->mago->analyzeIssues($toml, $config->directory(), [ArkitectRules::ISSUE_CODE]);
         } finally {
             @unlink($toml);
-            @unlink(substr($toml, 0, -5));
+            @unlink($base.'.baseline.toml');
+            @unlink($base);
         }
 
         $source = $this->sourceFindings($arkitect, $config, $labels, $index);
-        $environment = $migration->extensionHosts[ArkitectMigrator::EXTENSION_HOST]['environment'][ArkitectExtension::VARIABLE] ?? null;
-        $guarded = null === $environment ? self::guardedWithoutPlugin($migration, $rules) : ArkitectExtension::guarded($environment);
+        $reader = new GuardViolations($config, $index, GuardViolations::guarded($migration, $config));
         $mago = [];
         foreach ($guard as $finding) {
             $rule = null === $finding->reason ? null : Rule::indexOf($finding->reason);
-            if (null === $rule || self::USE_CODE === $finding->check) {
+            if (null === $rule || GuardViolations::USE_CODE === $finding->check) {
                 continue;
             }
-            $mago = [...$mago, ...$this->guardFindings($finding, $config, $rules[$rule - 1], $guarded, $labels, $index)];
+            $mago = [...$mago, ...$this->guardFindings($finding, $reader, $rules[$rule - 1], $labels)];
         }
         foreach ($plugin as $finding) {
             $rule = null === $finding->reason ? null : Rule::indexOf($finding->reason);
@@ -121,12 +114,12 @@ final readonly class ArkitectParityChecker
             $selecting = [];
             foreach ($config->rules() as $rule) {
                 foreach ($rule->shoulds as $should) {
-                    $description = $should->describe(self::describe($violation['class'], []), $rule->because)->toString();
+                    $description = $should->describe(GuardViolations::describe($violation['class'], []), $rule->because)->toString();
                     if ($violation['error'] !== $description && !str_ends_with($violation['error'], ', but '.$description)) {
                         continue;
                     }
                     $candidates[] = $rule;
-                    if ((null === $file || \in_array($file, $config->sets[$rule->set]->files, true)) && self::selects($rule, self::describe($violation['class'], []))) {
+                    if ((null === $file || \in_array($file, $config->sets[$rule->set]->files, true)) && GuardViolations::selects($rule, GuardViolations::describe($violation['class'], []))) {
                         $selecting[] = $rule;
                     }
                     break;
@@ -149,93 +142,24 @@ final readonly class ArkitectParityChecker
     }
 
     /**
-     * The violations phpArkitect would report for a dependency guard reports, in its words: for
-     * the rule guard names, and any other rule guard checks that the dependency breaks too, as
-     * guard reports a dependency once.
+     * The violations phpArkitect would report for a dependency guard reports, in its words.
      *
-     * @param array<int, list<int>> $guarded
-     * @param array<int, string>    $labels
+     * @param array<int, string> $labels
      *
      * @return list<Finding>
      */
-    private function guardFindings(Finding $finding, Config $config, Rule $named, array $guarded, array $labels, ClassIndex $index): array
+    private function guardFindings(Finding $finding, GuardViolations $reader, Rule $named, array $labels): array
     {
-        $class = $index->classAt($finding->file, $finding->line);
-        // phpArkitect reports a class's parent on the class's first line; an anonymous class's on its own.
-        $line = self::EXTENDS_CODE === $finding->check && null !== $class && $finding->line <= $class['body'] ? $class['start'] : $finding->line;
-        $dependency = 1 === preg_match('/`([^`]+)`/', $finding->message, $matches) ? ltrim($matches[1], '\\') : $finding->message;
+        [$class, $line, $dependency, $violations] = $reader->read($finding, $named);
         if (null === $class) {
             return [new Finding($finding->file, $line, $labels[$named->index], \sprintf('(no class): depends on %s (%s)', $dependency, $finding->check), $finding->endLine)];
         }
-
-        $description = self::describe($class['name'], [new ClassDependency($dependency, $line)]);
         $findings = [];
-        foreach ($config->rules() as $rule) {
-            $positions = $guarded[$rule->index] ?? ($rule === $named ? array_keys($rule->shoulds) : []);
-            if ([] === $positions || !\in_array(realpath($finding->file) ?: $finding->file, $config->sets[$rule->set]->files, true) || !self::selects($rule, $description)) {
-                continue;
-            }
-            $violations = new Violations();
-            foreach ($positions as $position) {
-                $rule->shoulds[$position]->evaluate($description, $violations, $rule->because);
-            }
-            foreach ($violations->toArray() as $violation) {
-                if ($violation instanceof Violation) {
-                    $findings[] = new Finding($finding->file, $line, $labels[$rule->index], $class['name'].': '.$violation->getError(), $finding->endLine, $finding->check);
-                }
-            }
+        foreach ($violations as [$rule, $violation]) {
+            $findings[] = new Finding($finding->file, $line, $labels[$rule->index], $violation->getFqcn().': '.$violation->getError(), $finding->endLine, $finding->check);
         }
 
         return [] === $findings ? [new Finding($finding->file, $line, $labels[$named->index], \sprintf('%s: depends on %s (%s)', $class['name'], $dependency, $finding->check), $finding->endLine, $finding->check)] : $findings;
-    }
-
-    /**
-     * Without the plugin, every dependency expression of a rule guard took is guard's.
-     *
-     * @param list<Rule> $rules
-     *
-     * @return array<int, list<int>>
-     */
-    private static function guardedWithoutPlugin(Migration $migration, array $rules): array
-    {
-        $guarded = [];
-        foreach ($rules as $position => $rule) {
-            $translation = $migration->translations[$position] ?? null;
-            if (null === $translation || ([] === $translation->guardRestrictions && [] === $translation->guardRules)) {
-                continue;
-            }
-            foreach ($rule->shoulds as $index => $should) {
-                if ($should instanceof NotDependsOnTheseNamespaces || $should instanceof DependsOnlyOnTheseNamespaces || $should instanceof NotHaveDependencyOutsideNamespace) {
-                    $guarded[$rule->index][] = $index;
-                }
-            }
-        }
-
-        return $guarded;
-    }
-
-    private static function selects(Rule $rule, ClassDescription $description): bool
-    {
-        if ($description->residesInOneOf(...$rule->except)) {
-            return false;
-        }
-        foreach ($rule->thats as $that) {
-            $violations = new Violations();
-            $that->evaluate($description, $violations, $rule->because);
-            if ($violations->count() > 0) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    /**
-     * @param list<ClassDependency> $dependencies
-     */
-    private static function describe(string $class, array $dependencies): ClassDescription
-    {
-        return new ClassDescription(FullyQualifiedClassName::fromString('' === $class ? 'Any' : $class), $dependencies, [], [], false, false, false, false, false, false, [], [], [], '');
     }
 
     /** php-parser starts a parameter or a property at its attributes, Mago reports its type: that many lines below at most. */

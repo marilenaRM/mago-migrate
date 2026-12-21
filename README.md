@@ -52,8 +52,11 @@ bin/mago-migrate deptrac deptrac.yaml --output=mago.toml --report=MIGRATION.md
 bin/mago-migrate parity deptrac deptrac.yaml --report=PARITY.md
 ```
 
-Translate a phpArkitect configuration, then compare (phpArkitect must be installed). Write the
-`mago.toml` next to the `phparkitect.php`, for the same reason.
+Translate a phpArkitect configuration, then compare (phpArkitect must be installed). The paths of
+the `mago.toml` are relative to its own directory, which Mago runs from: it may sit apart from the
+`phparkitect.php`, for instance at the project's root for a `config/phparkitect.php`. A
+`phparkitect-baseline.json` next to the `phparkitect.php` goes to a guard baseline,
+`mago-guard-baseline.toml` next to the `mago.toml` unless `--baseline` names another file.
 
 ```bash
 bin/mago-migrate phparkitect phparkitect.php --output=mago.toml --report=MIGRATION.md
@@ -458,7 +461,17 @@ A rule is **equivalent** when the plugin alone runs it, with expressions the fix
 statements, static property reads, and the native type of a property whose `@var` docblock phpArkitect
 reads in its place; and it checks every class of the Mago paths, where a class set may take fewer.
 The plugin runs in PHP with phpArkitect's classes, so mago-migrate must be a dev dependency of the
-project. A `phparkitect-baseline.json` is not translated.
+project.
+
+A `phparkitect-baseline.json` is recorded with `--output`, which runs `mago guard` once. A guard
+issue all of whose violations have an entry on their own file and line goes to a loose guard baseline
+(`[guard] baseline`), with the `use` statements and static property reads of that dependency in its
+file. The plugin gets the entries left, copied into the `mago.toml`, and matches them as phpArkitect
+does: by class and problem, the same line first. An entry whose line moved since phpArkitect wrote it
+is left to the plugin, so generate the baseline again before migrating. Mago keeps guard issues by
+file, code and message, and counts them: a further use of a baselined class in that file is reported,
+and the same use by another class of the file is skipped. An issue some of whose violations no entry
+takes stays reported. `parity phparkitect` applies the baseline to both tools.
 
 ### What the parity run found
 

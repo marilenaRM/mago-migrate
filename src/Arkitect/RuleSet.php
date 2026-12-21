@@ -20,4 +20,20 @@ final readonly class RuleSet
         public array $rules,
     ) {
     }
+
+    /**
+     * A file as phpArkitect names it in a violation: from the directory of the class set it is in.
+     *
+     * @param string $file a real path
+     */
+    public function relativePath(string $file): ?string
+    {
+        foreach ($this->directories as $directory) {
+            if (str_starts_with($file, rtrim($directory, '/').'/')) {
+                return substr($file, \strlen(rtrim($directory, '/').'/'));
+            }
+        }
+
+        return null;
+    }
 }

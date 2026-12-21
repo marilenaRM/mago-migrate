@@ -83,12 +83,44 @@ final class FixtureParityTest extends TestCase
         self::assertNotSame(0, self::counts($comparisons, 'matched')[1]);
     }
 
+    public function testBothToolsSkipWhatTheBaselineHolds(): void
+    {
+        [, $comparisons] = self::parity(file: 'baselined/phparkitect.php');
+
+        // Order's four uses of Db, guard's and the plugin's; Pricing's use of Db, which breaks two rules; a name; one of two uses.
+        self::assertSame([11, 3, 1, 2, 0, 2, 1, 1, 1, 1], self::counts($comparisons, 'matched'));
+        self::assertSame([], self::differences($comparisons, 'sourceOnly'));
+        // The static property read of Db, which phpArkitect does not count, goes with Order's baselined uses of Db.
+        self::assertSame([], self::differences($comparisons, 'magoOnly'));
+    }
+
+    public function testABaselineEntryTakesTheViolationOnItsOwnLine(): void
+    {
+        $directory = sys_get_temp_dir().'/mago-migrate-arkitect-'.bin2hex(random_bytes(4));
+        mkdir($directory);
+        try {
+            file_put_contents($directory.'/phparkitect.php', '<?php return require '.var_export((string) realpath(self::WORKSPACE.'/phparkitect.php'), true).';');
+            // The later of Order's uses of Db the plugin sees, the later of OrderController's two.
+            file_put_contents($directory.'/phparkitect-baseline.json', json_encode(['violations' => [
+                ['fqcn' => 'App\Domain\Model\Order', 'line' => 45, 'filePath' => 'Domain/Model/Order.php', 'error' => 'depends on App\Infra\Db, but should not depend on these namespaces: App\Infra, App\Ui because the domain stays pure'],
+                ['fqcn' => 'App\Ui\Controller\OrderController', 'line' => 15, 'filePath' => 'Ui/Controller/OrderController.php', 'error' => 'depends on App\Infra\Db, but should not depend on these namespaces: App\Infra because the UI goes through the application'],
+            ]], \JSON_THROW_ON_ERROR));
+            [, $comparisons] = self::parity(file: $directory.'/phparkitect.php');
+        } finally {
+            exec('rm -rf '.escapeshellarg($directory));
+        }
+
+        self::assertSame([], self::differences($comparisons, 'sourceOnly'));
+        self::assertSame([1 => ['src/Domain/Model/Order.php:47 App\Domain\Model\Order: depends on App\Infra\Db']], self::differences($comparisons, 'magoOnly'));
+        self::assertSame([15, 4, 1, 2, 1, 2, 1, 1, 1, 1], self::counts($comparisons, 'matched'));
+    }
+
     /**
      * @return array{Migration, list<Comparison>}
      */
     private static function parity(bool $plugin = true, string $file = 'phparkitect.php'): array
     {
-        $config = (string) realpath(self::WORKSPACE.'/'.$file);
+        $config = (string) realpath(str_starts_with($file, '/') ? $file : self::WORKSPACE.'/'.$file);
         $bin = (string) realpath(__DIR__.'/../../vendor/bin').'/';
         $migration = (new ArkitectMigrator())->migrate($config, $plugin ? (string) realpath(__DIR__.'/../../bin/phparkitect-extension') : null, $config);
 
