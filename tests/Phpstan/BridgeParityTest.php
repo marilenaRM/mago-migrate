@@ -8,6 +8,7 @@ use MagoMigrate\Parity\MagoRunner;
 use MagoMigrate\Parity\PhpstanParityChecker;
 use MagoMigrate\Parity\PhpstanRunner;
 use MagoMigrate\Phpstan\BridgeListing;
+use MagoMigrate\Phpstan\Parameters;
 use MagoMigrate\Phpstan\PhpstanMigrator;
 use PHPUnit\Framework\TestCase;
 
@@ -27,7 +28,7 @@ final class BridgeParityTest extends TestCase
 
         $workspace = $root.'/tests/Fixtures/phpstan';
         $config = $workspace.'/phpstan.neon';
-        $migration = (new PhpstanMigrator())->migrate(BridgeListing::read($worker, $config, $workspace), $workspace, $worker, $config, workingDirectory: $workspace);
+        $migration = (new PhpstanMigrator())->migrate(new Parameters(null), BridgeListing::read($worker, $config, $workspace), $workspace, $worker, $config, workingDirectory: $workspace);
         $comparisons = (new PhpstanParityChecker(new PhpstanRunner($root.'/vendor/bin/phpstan'), new MagoRunner($root.'/vendor/bin/mago')))
             ->check($migration, $config, \dirname($worker), $workspace);
 

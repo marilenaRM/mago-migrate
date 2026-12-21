@@ -50,13 +50,20 @@ final class ConfigWriter
 
         $settings = $migration->analyzerSettings();
         // Analyzer plugins run on the files `mago analyze` reads: leave out the same ones.
-        if ([] !== $settings || ([] !== $migration->excludes && (!$guard || [] !== $migration->extensionHosts))) {
+        if ([] !== $settings || [] !== $migration->analyzerIgnore || ([] !== $migration->excludes && (!$guard || [] !== $migration->extensionHosts))) {
             $toml .= "\n[analyzer]\n";
             if ([] !== $migration->excludes) {
                 $toml .= 'excludes = '.$this->value($migration->excludes)."\n";
             }
             foreach ($settings as $setting => $value) {
                 $toml .= $setting.' = '.$this->value($value)."\n";
+            }
+            if ([] !== $migration->analyzerIgnore) {
+                $toml .= "ignore = [\n";
+                foreach ($migration->analyzerIgnore as $entry) {
+                    $toml .= '    '.(\is_string($entry) ? $this->string($entry) : $this->inlineTable($entry)).",\n";
+                }
+                $toml .= "]\n";
             }
         }
 

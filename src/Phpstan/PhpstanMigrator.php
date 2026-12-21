@@ -9,9 +9,10 @@ use MagoMigrate\Mapping\Status;
 use MagoMigrate\Mapping\Translation;
 
 /**
- * A PHPStan configuration's custom rules run unchanged inside `mago analyze`, through
- * mago-phpstan-bridge. PHPStan's own rules, those of its levels and of its phpstan/* extensions,
- * have no one-to-one Mago counterpart: `mago analyze` has its own checks, under its own codes.
+ * A PHPStan configuration in Mago. The rules of its level become `mago analyze`'s own checks,
+ * through LevelMapping: Rust speed, other codes. Its custom rules run unchanged inside
+ * `mago analyze`, through mago-phpstan-bridge, at PHP speed. The rules of its phpstan/*
+ * extensions have no Mago counterpart.
  */
 final readonly class PhpstanMigrator
 {
@@ -22,46 +23,139 @@ final readonly class PhpstanMigrator
 
     public const string CONFIG_VARIABLE = 'MAGO_PHPSTAN_CONFIG';
 
+    public function __construct(
+        private LevelMapping $mapping = new LevelMapping(),
+    ) {
+    }
+
     /**
-     * @param list<string> $paths    relative to the workspace; PHPStan's own paths when empty
-     * @param list<string> $includes relative to the workspace
-     * @param string       $worker   the bridge's worker.php, as Mago starts it: relative to the mago.toml's directory, or absolute
-     * @param string       $config   the PHPStan configuration, as the worker reads it: relative to its working directory, or absolute
-     * @param string|null  $workingDirectory where Mago starts the worker; the mago.toml's directory when null
+     * @param BridgeListing|null $listing  what the bridge runs; null when it is not installed
+     * @param list<string>       $paths    relative to the workspace; PHPStan's own paths when empty
+     * @param list<string>       $includes relative to the workspace
+     * @param string|null        $worker   the bridge's worker.php, as Mago starts it: relative to the mago.toml's directory, or absolute
+     * @param string             $config   the PHPStan configuration, as the worker reads it: relative to its working directory, or absolute
+     * @param string|null        $workingDirectory where Mago starts the worker; the mago.toml's directory when null
+     * @param list<string>       $magoCodes every `mago analyze` code: those no translation needs are ignored; nothing is ignored when empty
      */
-    public function migrate(BridgeListing $listing, string $workspace, string $worker, string $config, array $paths = [], array $includes = [], ?string $workingDirectory = null): Migration
+    public function migrate(Parameters $parameters, ?BridgeListing $listing, string $workspace, ?string $worker, string $config, array $paths = [], array $includes = [], ?string $workingDirectory = null, array $magoCodes = []): Migration
     {
-        $translations = [];
-        foreach ($listing->bridged as $rule) {
-            $translations[] = new Translation($rule, Status::Bridged, analyzerCodes: [self::CODE_PREFIX.'*'], notes: ['Runs unchanged inside `mago analyze`.']);
-        }
+        $translations = null === $parameters->level ? [] : $this->mapping->translations($parameters->level, $parameters->flags, $parameters->treatPhpDocTypesAsCertain);
+        $unsupported = [];
+        $differences = [];
 
-        foreach ($listing->skipped as $rule => $reason) {
-            // The bridge's own criterion: PHPStan's rules and its phpstan/* extensions' live in its namespace.
-            if (str_starts_with($rule, 'PHPStan\\')) {
-                continue;
+        if (null !== $listing) {
+            foreach ($listing->bridged as $rule) {
+                $translations[] = new Translation($rule, Status::Bridged, analyzerCodes: [self::CODE_PREFIX.'*'], notes: ['Runs unchanged inside `mago analyze`.']);
             }
-            $translations[] = Translation::missing($rule, \sprintf('mago-phpstan-bridge leaves it out: %s.', $reason));
+            foreach ($listing->skipped as $rule => $reason) {
+                // The bridge's own criterion: PHPStan's rules and its phpstan/* extensions' live in its namespace.
+                if (!str_starts_with($rule, 'PHPStan\\')) {
+                    $translations[] = Translation::missing($rule, \sprintf('mago-phpstan-bridge leaves it out: %s.', $reason));
+                }
+            }
+        } else {
+            $unsupported[] = 'Custom rules: mago-phpstan-bridge is not installed, which runs them inside `mago analyze`.';
+        }
+        if (null === $parameters->level) {
+            // Without a level, PHPStan runs the rules the configuration lists, its own among them: the level table cannot tell which.
+            $translations[] = Translation::missing('PHPStan\'s own rules', 'The configuration sets no level: the PHPStan rules it lists under `rules` are not translated.');
         }
 
-        // Always there: PHPStan's CLI adds the level's rules, and some of PHPStan's run at any level.
-        $translations[] = Translation::missing(
-            null === $listing->level ? 'PHPStan\'s own rules' : \sprintf('PHPStan\'s own rules (level %s)', $listing->level),
-            'The rules of PHPStan\'s levels and of its phpstan/* extensions need its full analyser. `mago analyze` has its own checks, under its own codes: compare them by hand.',
-        );
-
-        $host = ['command' => ['php', $worker], 'environment' => [self::CONFIG_VARIABLE => $config]];
-        if (null !== $workingDirectory) {
-            $host['workingDirectory'] = $workingDirectory;
+        $used = array_values(array_unique(array_merge(...array_map(static fn (Translation $translation): array => $translation->analyzerCodes, $translations))));
+        // Only a level says what PHPStan reports, hence what to leave out.
+        $ignore = null === $parameters->level ? [] : array_values(array_diff($magoCodes, $used));
+        if ([] !== $ignore) {
+            $differences[] = \sprintf('Mago\'s %d other analyzer checks are ignored: no PHPStan rule of this level matches them. Remove a code from `[analyzer] ignore` to keep it.', \count($ignore));
         }
+        [$ignoreErrors, $notTranslated] = $this->ignoreErrors($parameters, $workspace);
+        if (0 !== $notTranslated) {
+            $unsupported[] = \sprintf('%d `ignoreErrors` entries, matched by message or by an identifier without Mago codes: Mago words its issues its own way. Record what Mago reports in a baseline instead: `mago analyze --generate-baseline`.', $notTranslated);
+        }
+        if ([] !== $ignoreErrors) {
+            $differences[] = 'An `ignoreErrors` entry by identifier ignores the identifier\'s Mago codes: a code another identifier shares is ignored for both.';
+        }
+        if ($parameters->reportUnmatchedIgnoredErrors && [] !== $parameters->ignoreErrors) {
+            $differences[] = 'Mago does not report an `ignore` entry that matches nothing, as PHPStan\'s reportUnmatchedIgnoredErrors does.';
+        }
+        if (null !== $parameters->level) {
+            $differences[] = 'Mago does not read `@phpstan-ignore` comments: write `@mago-expect analysis:<code>` instead.';
+            if (!$parameters->treatPhpDocTypesAsCertain) {
+                $differences[] = 'treatPhpDocTypesAsCertain is off: the conditions Mago finds redundant from PHPDoc types alone (`redundant-condition-given-docblock-type`, `docblock-type-contradiction`) are ignored.';
+            }
+        }
+
+        $hosts = [];
+        // Without custom rules, nothing for the bridge to run: Mago need not start PHP.
+        if (null !== $listing && [] !== $listing->bridged && null !== $worker) {
+            $host = ['command' => ['php', $worker], 'environment' => [self::CONFIG_VARIABLE => $config]];
+            if (null !== $workingDirectory) {
+                $host['workingDirectory'] = $workingDirectory;
+            }
+            $hosts[self::EXTENSION_HOST] = $host;
+        }
+
+        $relative = static fn (string $path): string => self::relative($path, $workspace);
+        // PHPStan still knows the classes of an excluded file, through the autoloader; Mago's excludes
+        // take them out of its codebase. A file or directory is read for its types instead, as vendor is.
+        $existing = array_values(array_filter($parameters->excludePaths, static fn (string $path): bool => file_exists($path)));
+        $patterns = array_values(array_diff($parameters->excludePaths, $existing));
 
         return new Migration(
             'PHPStan configuration '.basename($config),
             $translations,
-            paths: [] !== $paths ? $paths : array_map(static fn (string $path): string => self::relative($path, $workspace), $listing->paths),
-            includes: $includes,
-            extensionHosts: [self::EXTENSION_HOST => $host],
+            unsupported: $unsupported,
+            excludes: array_map(self::glob(...), $patterns),
+            paths: [] !== $paths ? $paths : array_map($relative, [] !== $parameters->paths ? $parameters->paths : $listing->paths ?? []),
+            includes: [...$includes, ...array_map($relative, $existing)],
+            extensionHosts: $hosts,
+            differences: $differences,
+            analyzerIgnore: [...$ignore, ...$ignoreErrors],
         );
+    }
+
+    /**
+     * PHPStan's ignoreErrors by identifier become `[analyzer] ignore` entries for the identifier's
+     * Mago codes, in the same paths; those by message cannot be translated.
+     *
+     * @return array{list<string|array<string, string|list<string>>>, int} the entries, and how many could not be translated
+     */
+    private function ignoreErrors(Parameters $parameters, string $workspace): array
+    {
+        $entries = [];
+        $notTranslated = 0;
+        foreach ($parameters->ignoreErrors as $error) {
+            if (\is_string($error) || isset($error['message']) || isset($error['messages'])) {
+                ++$notTranslated;
+
+                continue;
+            }
+
+            $identifiers = [...isset($error['identifier']) ? [$error['identifier']] : [], ...$error['identifiers'] ?? []];
+            $paths = array_map(static fn (string $path): string => self::glob(self::relative($path, $workspace)), [...isset($error['path']) ? [$error['path']] : [], ...$error['paths'] ?? []]);
+            $codes = [];
+            foreach ($identifiers as $identifier) {
+                $codes = [...$codes, ...$this->mapping->codesFor($identifier, $parameters->level ?? LevelMapping::MAX, $parameters->flags, $parameters->treatPhpDocTypesAsCertain)];
+            }
+            if ([] === $codes) {
+                ++$notTranslated;
+
+                continue;
+            }
+            foreach (array_values(array_unique($codes)) as $code) {
+                $entries[] = [] === $paths ? $code : ['code' => $code, 'in' => $paths];
+            }
+        }
+
+        return [$entries, $notTranslated];
+    }
+
+    /**
+     * A PHPStan path pattern as Mago reads it: PHPStan matches with fnmatch, where `*` crosses
+     * directories, Mago with globs, where only `**` does.
+     */
+    private static function glob(string $pattern): string
+    {
+        return (string) preg_replace('/(?<!\*)\*(?!\*)/', '**', $pattern);
     }
 
     /**

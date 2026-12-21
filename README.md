@@ -14,7 +14,8 @@ both tools on your code and lists, rule by rule, the findings only one of them r
 Four sources are supported: PHPMD, whose rules become `mago lint` and `mago analyze` checks,
 PHP-CS-Fixer, whose fixers become `mago fmt` settings and `mago lint` fixes, Deptrac, whose layers
 become `mago guard` restrictions, and phpArkitect, whose rules become `mago guard` rules and an
-analyzer plugin. A PHPStan configuration's own rules run unchanged inside `mago analyze` through
+analyzer plugin. A PHPStan configuration's level becomes `mago analyze`'s own checks, and its
+custom rules run unchanged inside `mago analyze` through
 [mago-phpstan-bridge](https://github.com/marilenaRM/mago-phpstan-bridge).
 
 ## Usage
@@ -65,8 +66,8 @@ tell that a method overrides a vendor class.
 
 ## Rule statuses
 
-- **equivalent**: Mago reports the same findings as PHPMD, on the fixtures under
-  `tests/Fixtures/phpmd` (the test suite fails otherwise) and on Kimai.
+- **equivalent**: Mago reports the same findings as the source tool on the fixtures under
+  `tests/Fixtures` (the test suite fails otherwise); for PHPMD, on Kimai too.
 - **approximate**: Mago checks the same thing with known differences, written in the report.
 - **bridged**: a PHPStan rule that runs unchanged inside `mago analyze`, through mago-phpstan-bridge.
   `parity phpstan` compares its findings with PHPStan's on your code.
@@ -179,32 +180,6 @@ Writing such a rule, a few things matter:
 Two Mago limits to know: an extension rule cannot be configured under `[linter.rules]` (Mago rejects
 the unknown name), and `mago lint --only` leaves extension rules out.
 
-## PHPStan rules through mago-phpstan-bridge
-
-A project's own PHPStan rules, and those of third-party packages, are not rewritten: the bridge runs
-them inside `mago analyze`, with Mago's inferred types. Install it next to PHPStan in the project
-(it is not on Packagist yet: add the GitHub repository to `repositories`), then, from the project root:
-
-```bash
-bin/mago-migrate phpstan phpstan.neon --output=mago.toml --report=MIGRATION.md
-bin/mago-migrate parity phpstan phpstan.neon --report=PARITY.md
-```
-
-The first command asks the bridge which of the configuration's rules it runs and writes them as an
-extension host. The paths are PHPStan's unless `--path` is given; the bridge is looked for in
-`vendor/marilena/mago-phpstan-bridge` unless `--bridge` is given.
-
-The parity run starts PHPStan with the project's configuration and the bridge's `parity.neon`, which
-keeps only the rules the bridge runs, then Mago with the migrated configuration, and compares the
-findings by file, line, identifier and message.
-
-Not migrated, and listed as missing: PHPStan's own rules (those of its levels and of its `phpstan/*`
-extensions), which need its full analyser; `mago analyze` has its own checks under its own codes.
-Rules on the virtual nodes the bridge does not build (`InClassNode`, collectors…) are listed one by one.
-
-These rules still run at PHP speed: on Kimai, Mago with the bridge on eight workers takes about as long
-as PHPStan on the same rules.
-
 ## What the parity run found on Kimai
 
 All six built-in rulesets with their defaults, findings matched by file and line (or by the method or
@@ -231,6 +206,92 @@ class they are reported on, as the two tools disagree on where a method starts):
 the same 160 findings as PHPMD, messages included. PHPMD took about 101 s, `mago lint` with the
 extension about 1.8 s, 0.8 s without it. PHPMD could not process eight of those files, which are left
 out, and three more stopped its whole run and were removed first.
+
+## PHPStan levels as `mago analyze` checks
+
+From the project root:
+
+```bash
+bin/mago-migrate phpstan phpstan.neon --output=mago.toml --report=MIGRATION.md
+bin/mago-migrate parity phpstan phpstan.neon --report=PARITY.md
+```
+
+PHPStan reads the configuration first (`phpstan dump-parameters`), includes merged. Its level becomes
+`mago analyze` checks through an identifier → code table (`src/Phpstan/LevelMapping.php`): an
+identifier maps to the Mago codes of every level up to the configured one, as `argument.type` is a
+plain type error from level 5, a partially wrong union from level 7, a nullable value from level 8
+and mixed from level 9, which Mago tells apart by code. Mago's analyzer descends from Psalm and
+Hakana, not PHPStan: same concerns, other codes, other line choices, so most identifiers are
+approximate; `tests/Fixtures/phpstan-levels` proves the equivalent ones at levels 0, 2, 5, 8 and max.
+The table is curated, not exhaustive: an identifier it lacks shows up in the parity run as missing.
+
+The generated `[analyzer]`:
+
+- `ignore` lists every Mago code no identifier of the level maps to, so Mago reports what the level
+  reports; remove a code to keep it.
+- the settings the level's checks need: `check-missing-type-hints` from level 6,
+  `find-overly-wide-return-types` and `check-dead-catch` from level 4, and those of
+  checkUninitializedProperties, checkMissingOverrideMethodAttribute and
+  exceptions.check.missingCheckedExceptionInThrows when they are on.
+- treatPhpDocTypesAsCertain off ignores the conditions Mago finds redundant from PHPDoc types alone.
+- `ignoreErrors` entries by identifier become `ignore` entries for its Mago codes, in the same paths;
+  those by message cannot be translated (Mago words its issues its own way): record a baseline
+  instead.
+- excludePaths that are files or directories are read for their types (`[source] includes`), as
+  PHPStan still autoloads their classes; patterns stay excludes.
+
+Not translated: `@phpstan-ignore` comments (write `@mago-expect analysis:<code>`),
+reportUnmatchedIgnoredErrors, and the rules of `phpstan/*` extensions.
+
+The parity run starts PHPStan with the project's configuration and `mago analyze` with the migrated
+one, and matches each PHPStan error to a Mago issue in the same file, on the same line or on a node
+spanning it, with a code the identifier maps to. Mago issues no error matches are listed by code.
+
+### PHPStan's custom rules through mago-phpstan-bridge
+
+A project's own PHPStan rules, and those of third-party packages, are not rewritten: the bridge runs
+them inside `mago analyze`, with Mago's inferred types. Install it next to PHPStan in the project
+(it is not on Packagist yet: add the GitHub repository to `repositories`); `phpstan` then asks the
+bridge which rules it runs and writes them as an extension host. The bridge is looked for in
+`vendor/marilena/mago-phpstan-bridge` unless `--bridge` is given; without it, custom rules are left
+out. The parity run compares them on their own, with the bridge's `parity.neon`, by file, line,
+identifier and message. Rules on the virtual nodes the bridge does not build (`InClassNode`,
+collectors…) are listed one by one.
+
+These rules still run at PHP speed: on Kimai, Mago with the bridge on eight workers takes about as long
+as PHPStan on the same rules.
+
+### What the parity run found on Kimai
+
+Kimai's `src/` (1047 files, 8 cores) at its own level 9 and at three others, PHPStan without
+extensions and without its ignoreErrors, so both tools see the same code without framework knowledge:
+
+| Level | PHPStan errors | Matched | PHPStan only (mapped / unmapped) | Mago only | PHPStan | Mago |
+|---|---|---|---|---|---|---|
+| 2 | 161 | 70 | 87 / 4 | 922 | 19.3 s | 1.4–1.8 s |
+| 5 | 193 | 74 | 99 / 20 | 1212 | 14.9 s | 1.2 s |
+| 9 | 1357 | 972 | 333 / 52 | 2640 | 15.4 s | 1.3 s |
+| 10 | 2000 | 1520 | 427 / 53 | 2092 | 12.0 s | 1.0–1.7 s |
+
+PHPStan with an empty result cache; Mago, three runs. At level 9, matched / PHPStan only by
+identifier: `argument.type` 216/21, `offsetAccess.nonOffsetAccessible` 155/9, `method.nonObject`
+119/8, `return.type` 61/6, `binaryOp.invalid` 30/0, `foreach.nonIterable` 28/0, `cast.double` 26/0,
+`missingType.parameter` 24/6, `missingType.iterableValue` 163/34, `generics.notGeneric` 49/48,
+`class.notFound` 14/39. Missing in Mago: `cast.int` and `cast.string` of mixed (45),
+`missingType.generics` (2 of 47 matched), `argument.templateType` (31). `offsetAccess.notFound`
+"might not exist" (54) is a difference of inference: Mago reports a key missing from a declared
+shape, not from a shape PHPStan infers from the code that builds the array.
+
+Where Mago reports more:
+
+- `non-existent-method` 662, all in `DependencyInjection/Configuration.php`: Symfony's config
+  `TreeBuilder` chains, where Mago reports one issue per member of the union `end()` returns.
+- `possible-method-access-on-null` 317: a call on a getter's result checked for null just before
+  (`null !== $query->getBegin()` then `$query->getBegin()->setTime()`); PHPStan remembers the call's
+  result, Mago does not.
+- `mixed-*`, at level 9: PHPStan reports explicitly declared `mixed` only; Mago, as level 10, any mixed.
+- `invalid-return-statement`, `less-specific-*` below level 7: Mago reports a nested union partially
+  wrong (`array<Invoice|string>` for `array<Invoice>`) under its plain code.
 
 ## PHP-CS-Fixer
 
@@ -412,7 +473,7 @@ under a generic `@var` (`PriorityQueue<…>`). phpArkitect took about 15 s, `mag
 ## Limits
 
 - Custom PHPMD rules (`<rule class="…">`) and rulesets outside PHPMD's own are listed, not migrated.
-- Deptrac's and phpArkitect's limits are listed in their sections above.
+- Deptrac's, phpArkitect's and PHPStan's limits are listed in their sections above.
 - `@SuppressWarnings(PHPMD.…)` annotations are not translated to Mago's `@mago-expect`: suppressed
   findings would show up as Mago-only in a parity run (Kimai has none, so this is untested).
 - Mago enables many rules by default and `mago analyze` reports type errors PHPMD never looked for;
