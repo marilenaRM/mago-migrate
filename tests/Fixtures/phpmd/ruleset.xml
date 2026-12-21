@@ -51,6 +51,14 @@
     <rule ref="rulesets/controversial.xml"/>
     <rule ref="rulesets/design.xml">
         <exclude name="CouplingBetweenObjects"/>
+        <exclude name="NumberOfChildren"/>
+        <exclude name="DepthOfInheritance"/>
+    </rule>
+    <rule ref="rulesets/design.xml/NumberOfChildren">
+        <properties><property name="minimum" value="3"/></properties>
+    </rule>
+    <rule ref="rulesets/design.xml/DepthOfInheritance">
+        <properties><property name="minimum" value="3"/></properties>
     </rule>
     <rule ref="rulesets/design.xml/CouplingBetweenObjects">
         <properties><property name="maximum" value="5"/></properties>

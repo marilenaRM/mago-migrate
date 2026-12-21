@@ -49,13 +49,13 @@ Every migrated rule is enabled, some Mago rules being off by default, and set to
 since PHPMD fails on any violation. The parity run lints the whole project with the generated
 configuration, as `mago lint` will run it.
 
-On PHPMD's six built-in rulesets: 26 equivalent, 16 approximate, 3 missing. Run
+On PHPMD's six built-in rulesets: 28 equivalent, 16 approximate, 1 missing. Run
 `bin/mago-migrate phpmd cleancode,codesize,controversial,design,naming,unusedcode --report=/tmp/r.md`
 for the table.
 
 ## PHPMD rules as a Mago extension
 
-Mago has no check for fourteen of PHPMD's rules, so `mago-migrate` ships them in a Mago extension,
+Mago has no check for sixteen of PHPMD's rules, so `mago-migrate` ships them in a Mago extension,
 `bin/phpmd-extension`. Thirteen are linter rules, run by `mago lint`:
 
 - naming: `ShortVariable`, `LongVariable`, `ShortMethodName`, `ShortClassName`, `LongClassName`,
@@ -63,16 +63,24 @@ Mago has no check for fourteen of PHPMD's rules, so `mago-migrate` ships them in
 - design and size: `StaticAccess`, `ExitExpression`, `CountInLoopExpression`, `NPathComplexity`,
   `ExcessiveClassLength`, `ExcessivePublicCount`, `TooManyPublicMethods`.
 
-`CouplingBetweenObjects` needs the class hierarchy, which a linter rule does not see: it is an analyzer
-plugin, run by `mago analyze`, and its issues are named `mago-migrate-phpmd/phpmd-coupling-between-objects`.
-It counts what PDepend counts: the types a class's methods and properties name, in code and in
-`@return`, `@throws` and `@var` annotations, without its ancestors and descendants. PDepend only knows
-the classes it parsed, so the plugin only follows the hierarchy of classes outside `vendor`: a class
-that implements a vendor or built-in interface is still coupled to it, while a vendor parent class is
-not counted. An unqualified name in a docblock is not read in the file's namespace: PDepend takes the
-first class it parsed with that name, in any namespace, or a type of its own. When several project
-classes share that name, the plugin takes the first by name, which may not be the one PDepend parsed
-first.
+`CouplingBetweenObjects`, `NumberOfChildren` and `DepthOfInheritance` need the class hierarchy, which a
+linter rule does not see: they run in an analyzer plugin, by `mago analyze`, and their issues are named
+`mago-migrate-phpmd/phpmd-coupling-between-objects`, `mago-migrate-phpmd/phpmd-number-of-children` and
+`mago-migrate-phpmd/phpmd-depth-of-inheritance`. They count what PDepend counts, and PDepend only knows
+the classes it parsed: the plugin only follows the hierarchy of the classes Mago analyses, not those
+of its `includes` such as `vendor`, nor built-in ones. Point Mago's `paths` at what PHPMD checks.
+
+- `NumberOfChildren`: the project's classes that extend the class directly, not anonymous classes.
+- `DepthOfInheritance`: one per parent class, and one more for the first vendor or built-in parent,
+  where the chain ends. A class extending `\RuntimeException` has two parents. With a `maximum`
+  property PHPMD reports above it, with `minimum` at it.
+- `CouplingBetweenObjects`: the types a class's methods and properties name, in code and in
+  `@return`, `@throws` and `@var` annotations, without its ancestors and descendants. A class that
+  implements a vendor or built-in interface is still coupled to it, while a vendor parent class is not
+  counted. An unqualified name in a docblock is not read in the file's namespace: PDepend takes the
+  first class it parsed with that name, in any namespace, or a type of its own. When several project
+  classes share that name, the plugin takes the first by name, which may not be the one PDepend
+  parsed first.
 
 When a ruleset uses one of them, the generated `mago.toml` starts that worker:
 
@@ -102,8 +110,8 @@ caps how deep they can recurse.
 They run in PHP, so they cost more than Mago's own rules, though far less than PHPMD. On Kimai, with
 the thirteen rules at their defaults: PHPMD about 14 s, Mago without the extension about 90 ms, with it
 about 1 s. `NPathComplexity` alone, the most costly as it walks every method whole: PHPMD about 10.5 s,
-Mago with the extension about 0.6 s. `CouplingBetweenObjects`: `mago analyze` takes about 0.9 s
-without the plugin and 1.8 s with it.
+Mago with the extension about 0.6 s. The analyzer plugin: `mago analyze` takes about 0.9 s
+without it, 2 s with `CouplingBetweenObjects`, 2.2 s with the three rules.
 
 Writing such a rule, a few things matter:
 
@@ -119,11 +127,13 @@ Writing such a rule, a few things matter:
 - Most of the cost is the PHP code walking the nodes, not the protocol. Read the nodes of a kind from
   Mago's index (`SourceFile::getNodes()`) instead of walking every node: `ShortVariable` went from
   1.3 s to 0.3 s that way.
-- An analyzer plugin asks Mago for the codebase's metadata. Ask for many classes in one request
-  (`Codebase::getMultipleClassLikes()`): after listing every class name, one request per candidate
-  class, from four workers at once, left Mago waiting 30 s on workers that had all answered, and the
-  run failed. With one worker, or with one request for all the candidates, it did not stall. The
-  plugin now asks for each class's references in one request.
+- A worker handles several of Mago's requests at once, each in a fiber, and a codebase request
+  suspends the fiber that makes it. Never keep a request's `Codebase` (or anything about the file
+  being analysed) in the plugin's properties: another request runs meanwhile, and the first one then
+  asks Mago through a codebase whose request may be over. Mago never answers that, and after 30 s
+  the run fails with "did not answer request N". The plugin builds a `Hierarchy` per request and only
+  shares what Mago answered. Asking for many classes in one request
+  (`Codebase::getMultipleClassLikes()`) saves round trips, and only hid the race.
 - The worker's standard output is the protocol channel, so a PHP warning there breaks it: an invalid
   `ignorepattern` fails when the worker starts.
 
@@ -136,10 +146,11 @@ All six built-in rulesets with their defaults, findings matched by file and line
 class they are reported on, as the two tools disagree on where a method starts):
 
 - `ExcessiveMethodLength`, `TooManyFields`, `ErrorControlOperator`: identical.
-- The fourteen extension rules: identical, messages included, among them `StaticAccess` (198),
+- The sixteen extension rules: identical, messages included, among them `StaticAccess` (198),
   `ShortVariable` (287), `NPathComplexity` (106), `CouplingBetweenObjects` (74), `LongVariable` (67),
-  `TooManyPublicMethods` (22). With its threshold at 0, `CouplingBetweenObjects` gives the same value
-  as PHPMD for all 965 classes.
+  `TooManyPublicMethods` (22), `NumberOfChildren` (2). With their thresholds at 0,
+  `CouplingBetweenObjects`, `NumberOfChildren` and `DepthOfInheritance` give the same values as PHPMD
+  for all 965 classes.
   With its threshold at 1, `NPathComplexity` gives the same count as PHPMD for all 4854 methods. The
   parity run drops PHPMD's duplicate variable name findings in traits, and matches the findings PHPMD
   reports on line 0 by file and message.
