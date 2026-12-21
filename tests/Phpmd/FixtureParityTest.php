@@ -89,6 +89,12 @@ final class FixtureParityTest extends TestCase
         self::assertAloneMatchesPhpmd('DepthOfInheritance', ['maximum' => '2']);
     }
 
+    /** PHPMD allows a foreach operand, key and value with this property, and the names it lists. */
+    public function testUnusedLocalVariableWithProperties(): void
+    {
+        self::assertAloneMatchesPhpmd('UnusedLocalVariable', ['allow-unused-foreach-variables' => 'true', 'exceptions' => 'once,twice']);
+    }
+
     /**
      * @param array<string, string> $properties
      */

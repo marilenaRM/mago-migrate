@@ -24,6 +24,7 @@ use MagoMigrate\Extension\Rule\ShortMethodName;
 use MagoMigrate\Extension\Rule\ShortVariable;
 use MagoMigrate\Extension\Rule\StaticAccess;
 use MagoMigrate\Extension\Rule\TooManyPublicMethods;
+use MagoMigrate\Extension\Rule\UnusedLocalVariable;
 use MagoMigrate\Phpmd\Rule;
 use MagoMigrate\Phpmd\Ruleset;
 
@@ -58,6 +59,7 @@ final class PhpmdExtension
         'ShortVariable' => ShortVariable::CODE,
         'StaticAccess' => StaticAccess::CODE,
         'TooManyPublicMethods' => TooManyPublicMethods::CODE,
+        'UnusedLocalVariable' => UnusedLocalVariable::CODE,
     ];
 
     /**
@@ -129,6 +131,8 @@ final class PhpmdExtension
             'ShortVariable' => new ShortVariable($rule->intProperty('minimum'), self::list($rule->property('exceptions'))),
             // PHPMD compares class names without their leading backslash.
             'StaticAccess' => new StaticAccess(array_map(static fn (string $class): string => ltrim($class, '\\'), self::list($rule->property('exceptions'))), $rule->property('ignorepattern')),
+            // PHPMD splits these exceptions without trimming them.
+            'UnusedLocalVariable' => new UnusedLocalVariable($rule->boolProperty('allow-unused-foreach-variables'), explode(',', $rule->property('exceptions'))),
             default => throw new \LogicException(\sprintf('No extension rule for PHPMD rule %s.', $rule->name)),
         };
     }
