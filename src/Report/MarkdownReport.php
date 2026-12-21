@@ -39,7 +39,7 @@ final class MarkdownReport
 
         if ([] !== $migration->formatterSettings() || [] !== $this->formatted($migration)) {
             $markdown .= $this->formatterUsage($migration);
-        } elseif ([] === $migration->guardRestrictions() && [] === $migration->guardRules()) {
+        } elseif ([] === $migration->guardRestrictions() && [] === $migration->guardRules() && [] === $migration->analyzerIgnore) {
             $markdown .= "\nMago enables many more rules by default than the ones migrated here, and `mago analyze` reports type errors the source tool never looked for. Disable what you do not want in the generated mago.toml.\n";
         }
 
@@ -160,7 +160,7 @@ final class MarkdownReport
         foreach ($comparisons as $comparison) {
             $markdown .= \sprintf(
                 "| %s | %s | %d | %d | %d |\n",
-                implode(', ', $comparison->sourceRules),
+                [] === $comparison->sourceRules ? '—' : implode(', ', $comparison->sourceRules),
                 [] === $comparison->magoCodes ? '—' : '`'.implode('`, `', $comparison->magoCodes).'`',
                 \count($comparison->matched),
                 \count($comparison->sourceOnly),
@@ -173,7 +173,7 @@ final class MarkdownReport
                 continue;
             }
 
-            $markdown .= "\n### ".implode(', ', $comparison->sourceRules)."\n";
+            $markdown .= "\n### ".([] === $comparison->sourceRules ? '`'.implode('`, `', $comparison->magoCodes).'`' : implode(', ', $comparison->sourceRules))."\n";
             $markdown .= $this->sample('Source only', $comparison->sourceOnly);
             $markdown .= $this->sample('Mago only', $comparison->magoOnly);
         }

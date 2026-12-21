@@ -58,13 +58,14 @@ final readonly class MagoRunner
     }
 
     /**
-     * @param list<string>|null $codes null for every code
+     * @param list<string>|null $codes   null for every code
+     * @param list<string>      $options more `mago analyze` options
      *
      * @return list<Finding> the `mago analyze` issues of those codes as Mago reports them, on absolute paths
      */
-    public function analyzeIssues(string $config, string $workspace, ?array $codes): array
+    public function analyzeIssues(string $config, string $workspace, ?array $codes, array $options = []): array
     {
-        $command = [$this->binary, '--workspace', $workspace, '--config', $config, '--no-version-check', '--colors', 'never', 'analyze', '--reporting-format', 'json'];
+        $command = [$this->binary, '--workspace', $workspace, '--config', $config, '--no-version-check', '--colors', 'never', 'analyze', '--reporting-format', 'json', ...$options];
         $findings = [];
         foreach ($this->read($this->process->run($command, $workspace, [0, 1]), $codes) as $finding) {
             $file = str_starts_with($finding->file, '/') ? $finding->file : $workspace.'/'.$finding->file;
@@ -72,6 +73,24 @@ final readonly class MagoRunner
         }
 
         return $findings;
+    }
+
+    /**
+     * @return list<string> every issue code of `mago analyze`
+     */
+    public function analyzerCodes(): array
+    {
+        // In an empty directory: Mago would read the configuration file of the one it runs in.
+        $directory = sys_get_temp_dir().'/mago-migrate-codes-'.bin2hex(random_bytes(6));
+        mkdir($directory);
+        try {
+            /** @var list<string> $codes */
+            $codes = json_decode($this->process->run([$this->binary, '--no-version-check', 'analyze', '--list-codes'], $directory), true, flags: \JSON_THROW_ON_ERROR);
+        } finally {
+            rmdir($directory);
+        }
+
+        return $codes;
     }
 
     /**

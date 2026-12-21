@@ -25,6 +25,7 @@ final readonly class Migration
      * @param list<string>      $differences  what sets Mago apart from the source tool for every rule
      * @param string|null       $guardBaseline the `mago guard` baseline file, relative to the workspace
      * @param list<array{namespace: string, permit: list<string|array{path: string, kinds: list<string>}>, reason: string}> $perimeterDefaults `[[guard.perimeter.rules]]` no translation asks for: perimeter rules deny what they do not permit, so every other namespace is given one that permits all
+     * @param list<string|array<string, string|list<string>>> $analyzerIgnore `[analyzer] ignore` entries: a code, or a code, a pattern and paths
      */
     public function __construct(
         public string $source,
@@ -39,6 +40,7 @@ final readonly class Migration
         public array $differences = [],
         public ?string $guardBaseline = null,
         public array $perimeterDefaults = [],
+        public array $analyzerIgnore = [],
     ) {
     }
 
@@ -91,7 +93,7 @@ final readonly class Migration
      */
     public function withPaths(array $paths): self
     {
-        return new self($this->source, $this->translations, $this->unsupported, $this->excludes, $paths, $this->includes, $this->extensionHosts, $this->formatterDefaults, $this->phpVersion, $this->differences, $this->guardBaseline, $this->perimeterDefaults);
+        return new self($this->source, $this->translations, $this->unsupported, $this->excludes, $paths, $this->includes, $this->extensionHosts, $this->formatterDefaults, $this->phpVersion, $this->differences, $this->guardBaseline, $this->perimeterDefaults, $this->analyzerIgnore);
     }
 
     /**
@@ -100,11 +102,11 @@ final readonly class Migration
      */
     public function withGuardBaseline(string $file, array $unsupported, array $differences): self
     {
-        return new self($this->source, $this->translations, $unsupported, $this->excludes, $this->paths, $this->includes, $this->extensionHosts, $this->formatterDefaults, $this->phpVersion, [...$this->differences, ...$differences], $file, $this->perimeterDefaults);
+        return new self($this->source, $this->translations, $unsupported, $this->excludes, $this->paths, $this->includes, $this->extensionHosts, $this->formatterDefaults, $this->phpVersion, [...$this->differences, ...$differences], $file, $this->perimeterDefaults, $this->analyzerIgnore);
     }
 
     /**
-     * @return array<string, bool>
+     * @return array<string, bool> the [analyzer] settings
      */
     public function analyzerSettings(): array
     {

@@ -20,11 +20,13 @@ use MagoMigrate\Parity\DeptracRunner;
 use MagoMigrate\Parity\MagoRunner;
 use MagoMigrate\Parity\ParityChecker;
 use MagoMigrate\Parity\PhpmdRunner;
+use MagoMigrate\Parity\PhpstanLevelParityChecker;
 use MagoMigrate\Parity\PhpstanParityChecker;
 use MagoMigrate\Parity\PhpstanRunner;
 use MagoMigrate\Parity\ProcessRunner;
 use MagoMigrate\Phpmd\PhpmdMigrator;
 use MagoMigrate\Phpstan\BridgeListing;
+use MagoMigrate\Phpstan\Parameters;
 use MagoMigrate\Phpstan\PhpstanMigrator;
 use MagoMigrate\Report\MarkdownReport;
 
@@ -78,14 +80,18 @@ const USAGE = <<<'TXT'
           Run phpArkitect, `mago guard` and the plugin with the translated configuration from
           the directory of the phparkitect.php and compare their violations, rule by rule.
 
-      mago-migrate phpstan <phpstan.neon> [--path=src]... [--include=vendor]... [--bridge=worker.php] [--output=mago.toml] [--report=MIGRATION.md]
-          Run the configuration's custom rules inside `mago analyze` through mago-phpstan-bridge,
-          from the current directory, the project root. The paths are PHPStan's unless --path is given.
-          The bridge is looked for in vendor/marilena/mago-phpstan-bridge unless --bridge is given.
+      mago-migrate phpstan <phpstan.neon> [--path=src]... [--include=vendor]... [--bridge=worker.php] [--phpstan=bin] [--mago=bin] [--output=mago.toml] [--report=MIGRATION.md]
+          Translate the configuration's level into `mago analyze`'s own checks, and run its custom
+          rules inside `mago analyze` through mago-phpstan-bridge, from the current directory, the
+          project root. PHPStan reads the configuration (`phpstan dump-parameters`); the paths are
+          PHPStan's unless --path is given. The bridge is looked for in
+          vendor/marilena/mago-phpstan-bridge unless --bridge is given; without it, custom rules
+          are left out.
 
       mago-migrate parity phpstan <phpstan.neon> [--workspace=.] [--include=vendor]... [--bridge=worker.php] [--phpstan=bin] [--mago=bin] [--report=PARITY.md]
-          Run PHPStan on the rules the bridge runs, and Mago with the migrated configuration,
-          and compare their findings by file, line, identifier and message.
+          Run PHPStan with the configuration and `mago analyze` with the migrated one, and match
+          their findings by file and line through the identifier → code table. With the bridge,
+          the custom rules are compared on their own, by file, line, identifier and message.
 
     TXT;
 
@@ -143,6 +149,18 @@ function bridge(string $workspace, ?string $option): string
     }
 
     throw new RuntimeException('mago-phpstan-bridge is not installed; pass --bridge=path/to/worker.php.');
+}
+
+/**
+ * The bridge's worker, or null when it is not installed and --bridge is not given.
+ */
+function optionalBridge(string $workspace, ?string $option): ?string
+{
+    try {
+        return bridge($workspace, $option);
+    } catch (RuntimeException) {
+        return null;
+    }
 }
 
 /**
@@ -292,14 +310,17 @@ try {
         case 2 === count($positional) && 'phpstan' === $positional[0]:
             $workspace = (string) getcwd();
             $config = executable($positional[1]) ?? throw new InvalidArgumentException('No PHPStan configuration given.');
-            $worker = bridge($workspace, option($options, 'bridge'));
+            $worker = optionalBridge($workspace, option($options, 'bridge'));
+            $mago = new MagoRunner(executable(option($options, 'mago')) ?? binary($workspace, 'mago'));
             $migration = (new PhpstanMigrator())->migrate(
-                BridgeListing::read($worker, $config, $workspace),
+                Parameters::read(executable(option($options, 'phpstan')) ?? binary($workspace, 'phpstan'), $config, $workspace),
+                null === $worker ? null : BridgeListing::read($worker, $config, $workspace),
                 $workspace,
-                PhpstanMigrator::relative($worker, $workspace),
+                null === $worker ? null : PhpstanMigrator::relative($worker, $workspace),
                 PhpstanMigrator::relative($config, $workspace),
                 $paths,
                 $options['include'] ?? (is_dir($workspace.'/vendor') ? ['vendor'] : []),
+                magoCodes: $mago->analyzerCodes(),
             );
             output(option($options, 'output'), (new ConfigWriter())->write($migration));
             if (null !== $report = option($options, 'report')) {
@@ -311,21 +332,30 @@ try {
         case 3 === count($positional) && ['parity', 'phpstan'] === array_slice($positional, 0, 2):
             $workspace = realpath(option($options, 'workspace', '.') ?? '.') ?: throw new InvalidArgumentException('The workspace does not exist.');
             $config = executable($positional[2]) ?? throw new InvalidArgumentException('No PHPStan configuration given.');
-            $worker = bridge($workspace, option($options, 'bridge'));
+            $worker = optionalBridge($workspace, option($options, 'bridge'));
+            $phpstan = new PhpstanRunner($phpstanBinary = executable(option($options, 'phpstan')) ?? binary($workspace, 'phpstan'));
+            $mago = new MagoRunner(executable(option($options, 'mago')) ?? binary($workspace, 'mago'));
+            $parameters = Parameters::read($phpstanBinary, $config, $workspace);
+            $listing = null === $worker ? null : BridgeListing::read($worker, $config, $workspace);
             // Absolute paths and an explicit working directory: Mago reads the configuration from a temporary file.
             $migration = (new PhpstanMigrator())->migrate(
-                BridgeListing::read($worker, $config, $workspace),
+                $parameters,
+                $listing,
                 $workspace,
                 $worker,
                 $config,
                 includes: $options['include'] ?? (is_dir($workspace.'/vendor') ? ['vendor'] : []),
                 workingDirectory: $workspace,
+                magoCodes: $mago->analyzerCodes(),
             );
-            $checker = new PhpstanParityChecker(
-                new PhpstanRunner(executable(option($options, 'phpstan')) ?? binary($workspace, 'phpstan')),
-                new MagoRunner(executable(option($options, 'mago')) ?? binary($workspace, 'mago')),
-            );
-            output(option($options, 'report'), (new MarkdownReport())->render($migration, $checker->check($migration, $config, dirname($worker), $workspace), matchedBy: 'file, line, identifier and message'));
+            $bridged = null === $listing || [] === $listing->bridged ? [] : (new PhpstanParityChecker($phpstan, $mago))->check($migration, $config, dirname($worker), $workspace);
+            $identifiers = array_merge(...array_map(static fn ($comparison): array => $comparison->sourceRules, $bridged));
+            $levels = (new PhpstanLevelParityChecker($phpstan, $mago))->check($migration, $parameters, $config, $workspace, $identifiers);
+            output(option($options, 'report'), (new MarkdownReport())->render(
+                $migration,
+                [...$bridged, ...$levels],
+                matchedBy: 'file and line, a PHPStan identifier to one of its Mago codes'.([] === $bridged ? '' : '; custom rules by file, line, identifier and message'),
+            ));
 
             exit(0);
 
