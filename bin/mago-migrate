@@ -3,10 +3,14 @@
 
 declare(strict_types=1);
 
+use MagoMigrate\CsFixer\CsFixerMigrator;
+use MagoMigrate\CsFixer\RulesReader;
 use MagoMigrate\Mago\ConfigWriter;
+use MagoMigrate\Parity\CsFixerParityChecker;
 use MagoMigrate\Parity\MagoRunner;
 use MagoMigrate\Parity\ParityChecker;
 use MagoMigrate\Parity\PhpmdRunner;
+use MagoMigrate\Parity\ProcessRunner;
 use MagoMigrate\Phpmd\PhpmdMigrator;
 use MagoMigrate\Report\MarkdownReport;
 
@@ -29,6 +33,15 @@ const USAGE = <<<'TXT'
           compare their findings, rule by rule. Paths are relative to the workspace.
           Mago reads the workspace's vendor directory for its types unless --include is given:
           without it, it cannot tell a method overriding a vendor class.
+
+      mago-migrate php-cs-fixer <config> [--path=src]... [--output=mago.toml] [--report=MIGRATION.md]
+          Translate a PHP-CS-Fixer configuration file, or a rule list such as @Symfony,-yoda_style.
+          The oldest PHP version is read from the composer.json next to the file, or in the current directory.
+
+      mago-migrate parity php-cs-fixer <config> --path=src... [--workspace=.] [--php-cs-fixer=bin] [--mago=bin] [--report=PARITY.md]
+          Run Mago with the translated configuration on a copy of the files, then PHP-CS-Fixer
+          with the original one on the result: list what PHP-CS-Fixer still changes, and how
+          much Mago reformats.
 
     TXT;
 
@@ -126,6 +139,38 @@ try {
                 new MagoRunner(executable(option($options, 'mago')) ?? binary($workspace, 'mago')),
             );
             output(option($options, 'report'), (new MarkdownReport())->render($migration, $checker->check($migration, $ruleset, $workspace, $paths)));
+
+            exit(0);
+
+        case 2 === count($positional) && 'php-cs-fixer' === $positional[0]:
+            $composerJson = (is_file($positional[1]) ? dirname($positional[1]) : '.').'/composer.json';
+            $migration = (new CsFixerMigrator())->migrate($positional[1], $paths, $options['include'] ?? [], $composerJson);
+            output(option($options, 'output'), (new ConfigWriter())->write($migration));
+            if (null !== $report = option($options, 'report')) {
+                output($report, (new MarkdownReport())->render($migration));
+            }
+
+            exit(0);
+
+        case 3 === count($positional) && ['parity', 'php-cs-fixer'] === array_slice($positional, 0, 2):
+            if ([] === $paths) {
+                throw new InvalidArgumentException('parity needs at least one --path.');
+            }
+            $workspace = realpath(option($options, 'workspace', '.') ?? '.') ?: throw new InvalidArgumentException('The workspace does not exist.');
+            $source = is_file($positional[2]) ? (string) realpath($positional[2]) : $positional[2];
+            $reader = new RulesReader($workspace);
+            $migration = (new CsFixerMigrator($reader))->migrate($source, $paths, [], $workspace.'/composer.json');
+            $phpCsFixer = executable(option($options, 'php-cs-fixer')) ?? binary($workspace, 'php-cs-fixer');
+            if (1 === preg_match('/\d+\.\d+/', (new ProcessRunner())->run([PHP_BINARY, $phpCsFixer, '--version'], $workspace), $version)
+                && !str_starts_with(PhpCsFixer\Console\Application::VERSION, $version[0].'.')) {
+                fwrite(STDERR, sprintf("Warning: mago-migrate read the rule sets with PHP-CS-Fixer %s, the workspace runs %s: they may not list the same fixers.\n", PhpCsFixer\Console\Application::VERSION, $version[0]));
+            }
+            $checker = new CsFixerParityChecker(
+                $phpCsFixer,
+                executable(option($options, 'mago')) ?? binary($workspace, 'mago'),
+                reader: $reader,
+            );
+            output(option($options, 'report'), (new MarkdownReport())->render($migration, formatting: $checker->check($migration, $source, $workspace, $paths)));
 
             exit(0);
 

@@ -20,6 +20,8 @@ final readonly class Migration
      * @param list<string>      $paths
      * @param list<string>      $includes     code Mago reads for its types without reporting on it, such as vendor
      * @param array<string, array{command: list<string>, environment: array<string, string>}> $extensionHosts Mago extension workers to start, by name
+     * @param array<string, bool|int|string> $formatterDefaults [formatter] settings no translation asks for, chosen to leave the code as written
+     * @param string|null $phpVersion the oldest PHP version the code runs on: Mago prints no syntax a newer one introduced
      */
     public function __construct(
         public string $source,
@@ -29,6 +31,8 @@ final readonly class Migration
         public array $paths = [],
         public array $includes = [],
         public array $extensionHosts = [],
+        public array $formatterDefaults = [],
+        public ?string $phpVersion = null,
     ) {
     }
 
@@ -65,7 +69,7 @@ final readonly class Migration
      */
     public function withPaths(array $paths): self
     {
-        return new self($this->source, $this->translations, $this->unsupported, $this->excludes, $paths, $this->includes, $this->extensionHosts);
+        return new self($this->source, $this->translations, $this->unsupported, $this->excludes, $paths, $this->includes, $this->extensionHosts, $this->formatterDefaults, $this->phpVersion);
     }
 
     /**
@@ -79,6 +83,19 @@ final readonly class Migration
         }
 
         return $settings;
+    }
+
+    /**
+     * @return array<string, bool|int|string> the [formatter] settings
+     */
+    public function formatterSettings(): array
+    {
+        $settings = [];
+        foreach ($this->translations as $translation) {
+            $settings += $translation->formatterSettings;
+        }
+
+        return $settings + $this->formatterDefaults;
     }
 
     /**
