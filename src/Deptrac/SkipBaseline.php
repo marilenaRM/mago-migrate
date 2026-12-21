@@ -52,7 +52,7 @@ final readonly class SkipBaseline
         foreach ($this->issues($migration, $config) as $issue) {
             $dependency = 1 === preg_match('/`\\\\?([^`]+)`/', $issue->message, $matches) ? $matches[1] : null;
             if (null !== $dependency && isset($skipped[$issue->file][$dependency])) {
-                $key = Paths::relative($config->baseDirectory, $issue->file)."\0".$issue->check."\0".$issue->message;
+                $key = Paths::inWorkspace($config->baseDirectory, $issue->file)."\0".$issue->check."\0".$issue->message;
                 $counts[$key] = ($counts[$key] ?? 0) + 1;
             }
         }

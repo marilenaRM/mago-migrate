@@ -1,0 +1,28 @@
+# A configuration outside the directory of the code it reads: Mago names those files by their absolute path.
+deptrac:
+  paths:
+    - ../src
+  exclude_files:
+    - '#/Tests/#'
+  layers:
+    - name: Application
+      collectors:
+        - type: classNameRegex
+          value: '#^App\\Application\\.*#'
+    - name: Infra
+      collectors:
+        - type: directory
+          value: src/Infra/.*
+    - name: Vendor
+      collectors:
+        - type: composer
+          composerPath: ../composer.json
+          composerLockPath: ../composer.lock
+          packages:
+            - acme/lib
+  ruleset:
+    Application: ~
+    Infra: ~
+  skip_violations:
+    App\Infra\Db:
+      - Acme\Lib\Client

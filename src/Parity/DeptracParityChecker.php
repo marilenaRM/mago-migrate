@@ -49,6 +49,8 @@ final readonly class DeptracParityChecker
             if (null === $migration->guardBaseline) {
                 $migration = (new SkipBaseline($this->mago, $this->writer, $this->reader, $this->scanner))->record($migration, $file, $base.'.baseline.toml');
             }
+            // The mago.toml is a temporary file: the worker runs in the workspace, as Mago would start it next to the project's.
+            $migration = $migration->withExtensionHosts(array_map(static fn (array $host): array => ['workingDirectory' => $config->baseDirectory] + $host, $migration->extensionHosts));
             file_put_contents($toml, $this->writer->write($migration));
             $deptracFindings = $this->deptrac->run($config->file, $config->baseDirectory, array_keys($config->layers));
             $magoFindings = $this->mago->guard($toml, $config->baseDirectory);
