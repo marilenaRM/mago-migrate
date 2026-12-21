@@ -85,6 +85,9 @@ final class ConfigWriter
         foreach ($migration->extensionHosts as $name => $host) {
             $toml .= "\n[extension-hosts.".$name."]\n";
             $toml .= 'command = '.$this->value($host['command'])."\n";
+            if (isset($host['workingDirectory'])) {
+                $toml .= 'working-directory = '.$this->value($host['workingDirectory'])."\n";
+            }
             if ([] !== $host['environment']) {
                 $toml .= 'environment = '.$this->inlineTable($host['environment'])."\n";
             }

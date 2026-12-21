@@ -19,7 +19,7 @@ final readonly class Migration
      * @param list<string>      $excludes     glob patterns of files to leave out
      * @param list<string>      $paths
      * @param list<string>      $includes     code Mago reads for its types without reporting on it, such as vendor
-     * @param array<string, array{command: list<string>, environment: array<string, string>}> $extensionHosts Mago extension workers to start, by name
+     * @param array<string, array{command: list<string>, environment: array<string, string>, workingDirectory?: string}> $extensionHosts Mago extension workers to start, by name; without a working directory, Mago starts them in the configuration's
      * @param array<string, bool|int|string> $formatterDefaults [formatter] settings no translation asks for, chosen to leave the code as written
      * @param string|null $phpVersion the oldest PHP version the code runs on: Mago prints no syntax a newer one introduced
      * @param list<string>      $differences  what sets Mago apart from the source tool for every rule

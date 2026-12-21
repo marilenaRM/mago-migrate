@@ -14,7 +14,8 @@ both tools on your code and lists, rule by rule, the findings only one of them r
 Four sources are supported: PHPMD, whose rules become `mago lint` and `mago analyze` checks,
 PHP-CS-Fixer, whose fixers become `mago fmt` settings and `mago lint` fixes, Deptrac, whose layers
 become `mago guard` restrictions, and phpArkitect, whose rules become `mago guard` rules and an
-analyzer plugin.
+analyzer plugin. A PHPStan configuration's own rules run unchanged inside `mago analyze` through
+[mago-phpstan-bridge](https://github.com/marilenaRM/mago-phpstan-bridge).
 
 ## Usage
 
@@ -67,6 +68,8 @@ tell that a method overrides a vendor class.
 - **equivalent**: Mago reports the same findings as PHPMD, on the fixtures under
   `tests/Fixtures/phpmd` (the test suite fails otherwise) and on Kimai.
 - **approximate**: Mago checks the same thing with known differences, written in the report.
+- **bridged**: a PHPStan rule that runs unchanged inside `mago analyze`, through mago-phpstan-bridge.
+  `parity phpstan` compares its findings with PHPStan's on your code.
 - **missing**: Mago has no check for it. Keep the source tool for that rule, or write it as a Mago
   extension.
 
@@ -175,6 +178,32 @@ Writing such a rule, a few things matter:
 
 Two Mago limits to know: an extension rule cannot be configured under `[linter.rules]` (Mago rejects
 the unknown name), and `mago lint --only` leaves extension rules out.
+
+## PHPStan rules through mago-phpstan-bridge
+
+A project's own PHPStan rules, and those of third-party packages, are not rewritten: the bridge runs
+them inside `mago analyze`, with Mago's inferred types. Install it next to PHPStan in the project
+(it is not on Packagist yet: add the GitHub repository to `repositories`), then, from the project root:
+
+```bash
+bin/mago-migrate phpstan phpstan.neon --output=mago.toml --report=MIGRATION.md
+bin/mago-migrate parity phpstan phpstan.neon --report=PARITY.md
+```
+
+The first command asks the bridge which of the configuration's rules it runs and writes them as an
+extension host. The paths are PHPStan's unless `--path` is given; the bridge is looked for in
+`vendor/marilena/mago-phpstan-bridge` unless `--bridge` is given.
+
+The parity run starts PHPStan with the project's configuration and the bridge's `parity.neon`, which
+keeps only the rules the bridge runs, then Mago with the migrated configuration, and compares the
+findings by file, line, identifier and message.
+
+Not migrated, and listed as missing: PHPStan's own rules (those of its levels and of its `phpstan/*`
+extensions), which need its full analyser; `mago analyze` has its own checks under its own codes.
+Rules on the virtual nodes the bridge does not build (`InClassNode`, collectors…) are listed one by one.
+
+These rules still run at PHP speed: on Kimai, Mago with the bridge on eight workers takes about as long
+as PHPStan on the same rules.
 
 ## What the parity run found on Kimai
 
