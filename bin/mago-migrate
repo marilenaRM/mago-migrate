@@ -3,6 +3,7 @@
 
 declare(strict_types=1);
 
+use MagoMigrate\Arkitect\ArkitectBaseline;
 use MagoMigrate\Arkitect\ArkitectMigrator;
 use MagoMigrate\Arkitect\ConfigLoader;
 use MagoMigrate\CsFixer\CsFixerMigrator;
@@ -70,11 +71,14 @@ const USAGE = <<<'TXT'
           Run Deptrac, `mago guard` and the plugin with the translated configuration from the
           directory of the deptrac.yaml and compare their violations, layer by layer.
 
-      mago-migrate phparkitect <phparkitect.php> [--output=mago.toml] [--report=MIGRATION.md]
+      mago-migrate phparkitect <phparkitect.php> [--output=mago.toml] [--baseline=file] [--mago=bin] [--report=MIGRATION.md]
           Translate a phpArkitect configuration into `mago guard` rules and the phpArkitect
-          plugin, which `mago analyze` runs. Write the mago.toml next to the phparkitect.php:
-          its paths are relative to that directory. phpArkitect must be installed: the
-          configuration is run to read its rules.
+          plugin, which `mago analyze` runs. Its paths are relative to the directory of the
+          --output, which Mago runs from; without --output, to the phparkitect.php's.
+          phpArkitect must be installed: the configuration is run to read its rules.
+          With --output, a phparkitect-baseline.json next to the phparkitect.php goes to a guard
+          baseline, by default mago-guard-baseline.toml next to the mago.toml, and to the
+          plugin, which skips the rest of its entries: this runs Mago once.
 
       mago-migrate parity phparkitect <phparkitect.php> [--phparkitect=bin] [--mago=bin] [--report=PARITY.md]
           Run phpArkitect, `mago guard` and the plugin with the translated configuration from
@@ -282,10 +286,23 @@ try {
             exit(0);
 
         case 2 === count($positional) && 'phparkitect' === $positional[0]:
-            // The plugin's worker reads the phparkitect.php from the directory of the mago.toml.
+            // Mago runs from the directory of the mago.toml: its paths, and the plugin's, are relative to it.
             $output = option($options, 'output');
-            $pluginConfig = null === $output || false === ($config = realpath($positional[1])) || false === ($directory = realpath(dirname($output))) ? null : Paths::relative($directory, $config);
-            $migration = (new ArkitectMigrator())->migrate($positional[1], pluginConfig: $pluginConfig);
+            $workspace = null === $output ? null : (realpath(dirname($output)) ?: throw new InvalidArgumentException(sprintf('The directory of %s does not exist.', $output)));
+            $loader = new ConfigLoader();
+            $migration = (new ArkitectMigrator($loader))->migrate($positional[1], workspace: $workspace);
+            if (null !== $workspace && is_file(dirname((string) realpath($positional[1])).'/'.ArkitectBaseline::FILE)) {
+                // Only guard's part of the baseline runs Mago.
+                $mago = new MagoRunner(ArkitectBaseline::needsGuard($migration) ? (executable(option($options, 'mago')) ?? binary($workspace, 'mago')) : 'mago');
+                $recorded = (new ArkitectBaseline($mago, loader: $loader))->record($migration, $positional[1], $workspace, option($options, 'baseline') ?? $workspace.'/mago-guard-baseline.toml');
+                $migration = $recorded->migration;
+                foreach ($recorded->warnings as $warning) {
+                    fwrite(STDERR, sprintf("Warning: %s\n", $warning));
+                }
+            }
+            if (null !== option($options, 'baseline') && null === $migration->guardBaseline) {
+                fwrite(STDERR, sprintf("Warning: no guard baseline written: it needs --output, a %s next to the phparkitect.php, and guard issues it holds.\n", ArkitectBaseline::FILE));
+            }
             output($output, (new ConfigWriter())->write($migration));
             if (null !== $report = option($options, 'report')) {
                 output($report, (new MarkdownReport())->render($migration));

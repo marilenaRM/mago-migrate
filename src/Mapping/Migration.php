@@ -97,12 +97,21 @@ final readonly class Migration
     }
 
     /**
+     * @param string|null  $file        the guard baseline; null when the baseline holds no guard issue
      * @param list<string> $unsupported what is left unread once the baseline holds the rest
      * @param list<string> $differences what the baseline adds to the differences
      */
-    public function withGuardBaseline(string $file, array $unsupported, array $differences): self
+    public function withGuardBaseline(?string $file, array $unsupported, array $differences): self
     {
-        return new self($this->source, $this->translations, $unsupported, $this->excludes, $this->paths, $this->includes, $this->extensionHosts, $this->formatterDefaults, $this->phpVersion, [...$this->differences, ...$differences], $file, $this->perimeterDefaults, $this->analyzerIgnore);
+        return new self($this->source, $this->translations, $unsupported, $this->excludes, $this->paths, $this->includes, $this->extensionHosts, $this->formatterDefaults, $this->phpVersion, [...$this->differences, ...$differences], $file ?? $this->guardBaseline, $this->perimeterDefaults, $this->analyzerIgnore);
+    }
+
+    /**
+     * @param array<string, array{command: list<string>, environment: array<string, string>, workingDirectory?: string}> $extensionHosts
+     */
+    public function withExtensionHosts(array $extensionHosts): self
+    {
+        return new self($this->source, $this->translations, $this->unsupported, $this->excludes, $this->paths, $this->includes, $extensionHosts, $this->formatterDefaults, $this->phpVersion, $this->differences, $this->guardBaseline, $this->perimeterDefaults, $this->analyzerIgnore);
     }
 
     /**

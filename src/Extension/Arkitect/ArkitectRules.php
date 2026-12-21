@@ -41,17 +41,27 @@ final class ArkitectRules implements Plugin, AfterFileAnalysisHook
     /** @var array<string, list<Rule>> the rules of the class sets listing each file, by real path */
     private array $rules = [];
 
+    /** @var array<string, list<Violation>> the baseline entries, by class */
+    private array $baseline = [];
+
     /**
-     * @param array<int, list<int>> $guarded the positions of the shoulds guard checks, by rule index
+     * @param string                $workspace the directory Mago names files from, by real path
+     * @param array<int, list<int>> $guarded   the positions of the shoulds guard checks, by rule index
+     * @param list<Violation>       $baseline  the phpArkitect baseline entries to skip
      */
     public function __construct(
         private readonly Config $config,
+        private readonly string $workspace,
         private readonly array $guarded = [],
+        array $baseline = [],
     ) {
         foreach ($config->sets as $set) {
             foreach ($set->files as $file) {
                 $this->rules[$file] = [...$this->rules[$file] ?? [], ...$set->rules];
             }
+        }
+        foreach ($baseline as $entry) {
+            $this->baseline[$entry->getFqcn()][] = $entry;
         }
     }
 
@@ -73,8 +83,8 @@ final class ArkitectRules implements Plugin, AfterFileAnalysisHook
     public function afterFileAnalysis(AfterFileAnalysisContext $context): void
     {
         $file = $context->analysis->getSourceFile();
-        // Mago names files relative to its workspace, the configuration's directory; the worker may run elsewhere.
-        $absolute = str_starts_with($file->path, '/') ? $file->path : $this->config->directory().'/'.$file->path;
+        // Mago names files relative to its workspace, which the worker runs in.
+        $absolute = str_starts_with($file->path, '/') ? $file->path : $this->workspace.'/'.$file->path;
         $path = realpath($absolute) ?: $absolute;
         $rules = $this->rules[$path] ?? [];
         if ([] === $rules) {
@@ -82,13 +92,41 @@ final class ArkitectRules implements Plugin, AfterFileAnalysisHook
         }
 
         foreach ((new DescriptionBuilder($file, $this->config->parseCustomAnnotations))->describe($path) as [$class, $full, $hidden]) {
+            $violations = new Violations();
+            $tags = [];
             foreach ($rules as $rule) {
-                foreach ($this->check($rule, $full, $hidden) as $violation) {
-                    $issue = Issue::new($violation->getFqcn().': '.$violation->getError(), $this->span($file, $class, $violation->getLine()))->withNote($rule->tag());
-                    $context->report(Level::Error, self::CODE, $issue);
+                foreach ($this->check($rule, $full, $hidden) as $found) {
+                    // Named as phpArkitect names its file, for the baseline.
+                    $violation = new Violation($found->getFqcn(), $found->getError(), $found->getLine(), $this->config->sets[$rule->set]->relativePath($path));
+                    $violations->add($violation);
+                    $tags[spl_object_id($violation)] = $rule->tag();
                 }
             }
+            foreach ($this->unbaselined($full->getFQCN(), $violations) as $violation) {
+                $issue = Issue::new($violation->getFqcn().': '.$violation->getError(), $this->span($file, $class, $violation->getLine()))->withNote($tags[spl_object_id($violation)]);
+                $context->report(Level::Error, self::CODE, $issue);
+            }
         }
+    }
+
+    /**
+     * phpArkitect's own matching: a baseline entry takes a violation of its class and problem, at
+     * the same file and line first.
+     *
+     * @return list<Violation>
+     */
+    private function unbaselined(string $class, Violations $violations): array
+    {
+        $entries = $this->baseline[$class] ?? [];
+        if ([] !== $entries) {
+            $known = new Violations();
+            foreach ($entries as $entry) {
+                $known->add($entry);
+            }
+            $violations = $violations->matchAgainst($known)->new();
+        }
+
+        return array_values(array_filter($violations->toArray(), static fn (mixed $violation): bool => $violation instanceof Violation));
     }
 
     /**

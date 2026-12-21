@@ -1,0 +1,52 @@
+{
+    "violations": [
+        {
+            "fqcn": "App\\Domain\\Model\\Order",
+            "line": -1,
+            "filePath": "Domain/Model/Order.php",
+            "error": "depends on App\\Infra\\Db, but should not depend on these namespaces: App\\Infra, App\\Ui because the domain stays pure"
+        },
+        {
+            "fqcn": "App\\Domain\\Model\\Order",
+            "line": 17,
+            "filePath": "Domain/Model/Order.php",
+            "error": "depends on App\\Infra\\Db, but should not depend on these namespaces: App\\Infra, App\\Ui because the domain stays pure"
+        },
+        {
+            "fqcn": "App\\Domain\\Model\\Order",
+            "line": 43,
+            "filePath": "Domain/Model/Order.php",
+            "error": "depends on App\\Infra\\Db, but should not depend on these namespaces: App\\Infra, App\\Ui because the domain stays pure"
+        },
+        {
+            "fqcn": "App\\Domain\\Model\\Order",
+            "line": 45,
+            "filePath": "Domain/Model/Order.php",
+            "error": "depends on App\\Infra\\Db, but should not depend on these namespaces: App\\Infra, App\\Ui because the domain stays pure"
+        },
+        {
+            "fqcn": "App\\Domain\\Service\\Pricing",
+            "line": 13,
+            "filePath": "Domain/Service/Pricing.php",
+            "error": "depends on App\\Infra\\Db, but should depend only on classes in one of these namespaces: App\\Domain\\Model, Psr\\Log because services only use the model"
+        },
+        {
+            "fqcn": "App\\Domain\\Service\\Pricing",
+            "line": 13,
+            "filePath": "Domain/Service/Pricing.php",
+            "error": "depends on App\\Infra\\Db, but should not depend on these namespaces: App\\Infra, App\\Ui because the domain stays pure"
+        },
+        {
+            "fqcn": "App\\Ui\\Controller\\HealthCheck",
+            "line": null,
+            "filePath": "Ui/Controller/HealthCheck.php",
+            "error": "should have a name that matches *Controller because controllers are named so"
+        },
+        {
+            "fqcn": "App\\Ui\\Controller\\OrderController",
+            "line": 13,
+            "filePath": "Ui/Controller/OrderController.php",
+            "error": "depends on App\\Infra\\Db, but should not depend on these namespaces: App\\Infra because the UI goes through the application"
+        }
+    ]
+}

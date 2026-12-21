@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MagoMigrate\Extension;
 
+use Arkitect\Rules\Violation;
 use Mago\Sdk\Extension;
 use MagoMigrate\Arkitect\ConfigLoader;
 use MagoMigrate\Extension\Arkitect\ArkitectRules;
@@ -41,6 +42,33 @@ final class ArkitectExtension
         return $guarded;
     }
 
+    /**
+     * The environment with the phpArkitect baseline entries the plugin skips: those `mago guard`'s
+     * baseline does not hold. They are copied, so that the phparkitect-baseline.json may change or go.
+     *
+     * @param list<Violation> $entries
+     */
+    public static function withBaseline(string $value, array $entries): string
+    {
+        /** @var array<string, mixed> $settings */
+        $settings = json_decode($value, true, flags: \JSON_THROW_ON_ERROR);
+        $settings['guarded'] = (object) $settings['guarded'];
+        $settings['baseline'] = $entries;
+
+        return json_encode($settings, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES);
+    }
+
+    /**
+     * @return list<Violation> the baseline entries the plugin skips
+     */
+    public static function baseline(string $value): array
+    {
+        /** @var array{baseline?: list<array{fqcn: string, error: string, line: int|null, filePath?: string|null}>} $settings */
+        $settings = json_decode($value, true, flags: \JSON_THROW_ON_ERROR);
+
+        return array_map(Violation::fromJson(...), $settings['baseline'] ?? []);
+    }
+
     public static function fromEnvironment(string $value): Extension
     {
         /** @var array{config: string} $settings */
@@ -57,6 +85,6 @@ final class ArkitectExtension
             }
         }
 
-        return new Extension(self::IDENTIFIER, 'phpArkitect rules for Mago', '0.1.0', analyzerPlugins: [new ArkitectRules($config, $guarded)]);
+        return new Extension(self::IDENTIFIER, 'phpArkitect rules for Mago', '0.1.0', analyzerPlugins: [new ArkitectRules($config, getcwd() ?: '.', $guarded, self::baseline($value))]);
     }
 }

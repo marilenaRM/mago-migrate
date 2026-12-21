@@ -86,12 +86,14 @@ final readonly class ArkitectMigrator
     }
 
     /**
-     * @param string|null $extension    the plugin's worker, as Mago starts it from the configuration's directory; null leaves the plugin out
-     * @param string|null $pluginConfig the phparkitect.php as the worker reads it; by default its name, next to the mago.toml
+     * @param string|null $extension    the plugin's worker, as Mago starts it from the directory of the mago.toml; null leaves the plugin out
+     * @param string|null $pluginConfig the phparkitect.php as the worker reads it; by default its path from the workspace
+     * @param string|null $workspace    the directory of the mago.toml, which Mago runs from, by real path: Mago's paths are relative to it; by default the configuration's
      */
-    public function migrate(string $file, ?string $extension = 'vendor/bin/phparkitect-extension', ?string $pluginConfig = null): Migration
+    public function migrate(string $file, ?string $extension = 'vendor/bin/phparkitect-extension', ?string $pluginConfig = null, ?string $workspace = null): Migration
     {
         $config = $this->loader->load($file);
+        $workspace ??= $config->directory();
         $plugin = null !== $extension;
         $index = new ClassIndex($config->files());
         $narrowSets = \count(array_unique(array_map(static fn (RuleSet $set): string => implode("\0", $set->directories), $config->sets))) > 1;
@@ -167,12 +169,12 @@ final readonly class ArkitectMigrator
 
         $hosts = [];
         if ($plugin) {
-            $hosts[self::EXTENSION_HOST] = ['command' => ['php', $extension], 'environment' => [ArkitectExtension::VARIABLE => ArkitectExtension::environment($pluginConfig ?? basename($config->file), $guarded)]];
+            $hosts[self::EXTENSION_HOST] = ['command' => ['php', $extension], 'environment' => [ArkitectExtension::VARIABLE => ArkitectExtension::environment($pluginConfig ?? Paths::relative($workspace, $config->file), $guarded)]];
         }
 
         $unsupported = [];
-        if (is_file($config->directory().'/phparkitect-baseline.json')) {
-            $unsupported[] = 'phparkitect-baseline.json: the baseline is not migrated, run `mago guard --generate-baseline` and `mago analyze --generate-baseline` once';
+        if (is_file($config->directory().'/'.ArkitectBaseline::FILE)) {
+            $unsupported[] = ArkitectBaseline::FILE.': `mago-migrate phparkitect --output=mago.toml` records it in a guard baseline and the plugin';
         }
 
         $directories = array_values(array_unique(array_merge(...array_map(static fn (RuleSet $set): array => $set->directories, $config->sets))));
@@ -181,8 +183,8 @@ final readonly class ArkitectMigrator
             'phpArkitect configuration '.basename($config->file),
             $translations,
             $unsupported,
-            Paths::excludes($config->directory(), $this->leftOut($directories, $config->files())),
-            array_map(static fn (string $directory): string => Paths::relative($config->directory(), $directory), $directories),
+            Paths::excludes($workspace, $this->leftOut($directories, $config->files())),
+            array_map(static fn (string $directory): string => Paths::relative($workspace, $directory), $directories),
             extensionHosts: $hosts,
             perimeterDefaults: $defaults,
         );

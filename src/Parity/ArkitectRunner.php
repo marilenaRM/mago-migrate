@@ -16,12 +16,14 @@ final readonly class ArkitectRunner
     }
 
     /**
+     * @param string|null $baseline the phpArkitect baseline to apply; null for none
+     *
      * @return list<array{class: string, error: string, line: int|null}> in phpArkitect's words: the class, the error, and its line when it has one
      */
-    public function run(string $config, string $workspace): array
+    public function run(string $config, string $workspace, ?string $baseline = null): array
     {
-        // phpArkitect exits 1 when it reports violations; its baseline would hide some.
-        $json = $this->process->run([PHP_BINARY, $this->binary, 'check', '--config='.$config, '--format=json', '--skip-baseline', '--no-interaction'], $workspace, [0, 1]);
+        // phpArkitect exits 1 when it reports violations; it reads a baseline in the workspace unless told otherwise.
+        $json = $this->process->run([PHP_BINARY, $this->binary, 'check', '--config='.$config, '--format=json', null === $baseline ? '--skip-baseline' : '--use-baseline='.$baseline, '--no-interaction'], $workspace, [0, 1]);
 
         return self::read($json);
     }

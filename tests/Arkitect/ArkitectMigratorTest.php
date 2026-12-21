@@ -21,8 +21,7 @@ final class ArkitectMigratorTest extends TestCase
     protected function tearDown(): void
     {
         foreach ($this->directories as $directory) {
-            @unlink($directory.'/phparkitect.php');
-            @rmdir($directory);
+            exec('rm -rf '.escapeshellarg($directory));
         }
     }
 
@@ -122,6 +121,22 @@ final class ArkitectMigratorTest extends TestCase
         self::assertSame('Rule #4: classes that reside in one of these namespaces: App\Domain except App\Domain\Model\Order should not depend on these namespaces: App\Infra', $translations[3]->sourceRule);
     }
 
+    public function testANamespaceDifferingOnlyByCaseGetsNoPerimeterRuleOfItsOwn(): void
+    {
+        $source = sys_get_temp_dir().'/mago-migrate-arkitect-'.bin2hex(random_bytes(4));
+        mkdir($source);
+        $this->directories[] = $source;
+        file_put_contents($source.'/Pricing.php', "<?php\nnamespace App\\Domain\\Service\\Rounding;\nfinal class Pricing {}\n");
+        file_put_contents($source.'/Legacy.php', "<?php\nnamespace App\\Domain\\SERVICE\\Legacy;\nfinal class Legacy {}\n");
+
+        $translations = (new ArkitectMigrator())->migrate($this->config(<<<'PHP'
+            Rule::allClasses()->that(new ResideInOneOfTheseNamespaces('App\Domain\Service'))->should(new DependsOnlyOnTheseNamespaces(['App\Domain\Model']))->because('a'),
+            PHP, $source))->translations;
+
+        // phpArkitect compares namespaces case-sensitively: `App\Domain\SERVICE\Legacy` is not under `App\Domain\Service`.
+        self::assertSame(['App\Domain\Service\\', 'App\Domain\Service\Rounding\\'], array_column($translations[0]->guardRules, 'namespace'));
+    }
+
     public function testAnExpressionNoFixtureCoversIsApproximate(): void
     {
         $translations = (new ArkitectMigrator())->migrate($this->config(<<<'PHP'
@@ -132,14 +147,14 @@ final class ArkitectMigratorTest extends TestCase
         self::assertSame(['ContainDocBlockLike is run by the plugin as phpArkitect runs it, on the classes as Mago reads them; no fixture proves it.'], $translations[0]->notes);
     }
 
-    /** A configuration of the fixture's code with other rules. */
-    private function config(string $rules): string
+    /** A configuration of the fixture's code, or of another directory's, with other rules. */
+    private function config(string $rules, string $code = __DIR__.'/../Fixtures/phparkitect/src'): string
     {
         $directory = sys_get_temp_dir().'/mago-migrate-arkitect-'.bin2hex(random_bytes(4));
         mkdir($directory);
         $this->directories[] = $directory;
         $file = $directory.'/phparkitect.php';
-        $source = var_export((string) realpath(__DIR__.'/../Fixtures/phparkitect/src'), true);
+        $source = var_export((string) realpath($code), true);
         file_put_contents($file, <<<PHP
             <?php
             use Arkitect\\ClassSet;
