@@ -15,6 +15,7 @@ final readonly class Translation
      * @param array<string, bool>                            $analyzerSettings [analyzer] settings those codes need
      * @param list<string>                                   $notes
      * @param list<string>                                   $extensionCodes   the issue codes of Mago extension rules that take over
+     * @param array<string, bool|int|string>                 $formatterSettings [formatter] settings of `mago fmt` that take over
      */
     public function __construct(
         public string $sourceRule,
@@ -24,6 +25,7 @@ final readonly class Translation
         public array $analyzerSettings = [],
         public array $notes = [],
         public array $extensionCodes = [],
+        public array $formatterSettings = [],
     ) {
     }
 
