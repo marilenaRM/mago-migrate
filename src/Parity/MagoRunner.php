@@ -48,12 +48,42 @@ final readonly class MagoRunner
      */
     public function guard(string $config, string $workspace): array
     {
+        $findings = [];
+        foreach ($this->guardIssues($config, $workspace) as $finding) {
+            $symbol = 1 === preg_match('/`([^`]+)`/', $finding->message, $matches) ? ltrim($matches[1], '\\') : $finding->message;
+            $findings[] = new Finding($finding->file, $finding->line, $finding->check, $symbol, $finding->endLine);
+        }
+
+        return $findings;
+    }
+
+    /**
+     * @param list<string> $codes
+     *
+     * @return list<Finding> the `mago analyze` issues of those codes as Mago reports them, on absolute paths
+     */
+    public function analyzeIssues(string $config, string $workspace, array $codes): array
+    {
+        $command = [$this->binary, '--workspace', $workspace, '--config', $config, '--no-version-check', '--colors', 'never', 'analyze', '--reporting-format', 'json'];
+        $findings = [];
+        foreach ($this->read($this->process->run($command, $workspace, [0, 1]), $codes) as $finding) {
+            $file = str_starts_with($finding->file, '/') ? $finding->file : $workspace.'/'.$finding->file;
+            $findings[] = new Finding(realpath($file) ?: $file, $finding->line, $finding->check, $finding->message, $finding->endLine);
+        }
+
+        return $findings;
+    }
+
+    /**
+     * @return list<Finding> the issues of `mago guard` as it reports them, on absolute paths
+     */
+    public function guardIssues(string $config, string $workspace): array
+    {
         $command = [$this->binary, '--workspace', $workspace, '--config', $config, '--no-version-check', '--colors', 'never', 'guard', '--reporting-format', 'json'];
         $findings = [];
         foreach ($this->read($this->process->run($command, $workspace, [0, 1])) as $finding) {
-            $symbol = 1 === preg_match('/`([^`]+)`/', $finding->message, $matches) ? ltrim($matches[1], '\\') : $finding->message;
             $file = str_starts_with($finding->file, '/') ? $finding->file : $workspace.'/'.$finding->file;
-            $findings[] = new Finding(realpath($file) ?: $file, $finding->line, $finding->check, $symbol, $finding->endLine);
+            $findings[] = new Finding(realpath($file) ?: $file, $finding->line, $finding->check, $finding->message, $finding->endLine);
         }
 
         return $findings;

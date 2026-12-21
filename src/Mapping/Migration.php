@@ -23,6 +23,7 @@ final readonly class Migration
      * @param array<string, bool|int|string> $formatterDefaults [formatter] settings no translation asks for, chosen to leave the code as written
      * @param string|null $phpVersion the oldest PHP version the code runs on: Mago prints no syntax a newer one introduced
      * @param list<string>      $differences  what sets Mago apart from the source tool for every rule
+     * @param string|null       $guardBaseline the `mago guard` baseline file, relative to the workspace
      */
     public function __construct(
         public string $source,
@@ -35,6 +36,7 @@ final readonly class Migration
         public array $formatterDefaults = [],
         public ?string $phpVersion = null,
         public array $differences = [],
+        public ?string $guardBaseline = null,
     ) {
     }
 
@@ -79,7 +81,16 @@ final readonly class Migration
      */
     public function withPaths(array $paths): self
     {
-        return new self($this->source, $this->translations, $this->unsupported, $this->excludes, $paths, $this->includes, $this->extensionHosts, $this->formatterDefaults, $this->phpVersion, $this->differences);
+        return new self($this->source, $this->translations, $this->unsupported, $this->excludes, $paths, $this->includes, $this->extensionHosts, $this->formatterDefaults, $this->phpVersion, $this->differences, $this->guardBaseline);
+    }
+
+    /**
+     * @param list<string> $unsupported what is left unread once the baseline holds the rest
+     * @param list<string> $differences what the baseline adds to the differences
+     */
+    public function withGuardBaseline(string $file, array $unsupported, array $differences): self
+    {
+        return new self($this->source, $this->translations, $unsupported, $this->excludes, $this->paths, $this->includes, $this->extensionHosts, $this->formatterDefaults, $this->phpVersion, [...$this->differences, ...$differences], $file);
     }
 
     /**

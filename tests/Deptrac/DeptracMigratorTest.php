@@ -127,7 +127,24 @@ final class DeptracMigratorTest extends TestCase
         $ui = self::translation($migration, 'Layer Ui')->guardRestrictions;
         self::assertSame(['App\\Ui\\**', 'App\\UiInternal\\**'], array_column($ui, 'dependency'));
         self::assertSame(['App\\Infra\\'], $ui[1]['deny-from'] ?? null);
-        self::assertContains('A private collector is read as a public one: Mago lets the layers allowed to use this one use its private classes too.', self::translation($migration, 'Layer Ui')->notes);
+        self::assertContains('Guard reads a private collector as a public one; the plugin reports the other layers\' uses of its classes, under `mago analyze`.', self::translation($migration, 'Layer Ui')->notes);
+    }
+
+    public function testSaysThePluginChecksALayerDeniedOnlyToInheritance(): void
+    {
+        $this->class('App\\Base');
+        $this->class('App\\Infra\\Db');
+        $migration = $this->migrate(<<<'YAML'
+            layers:
+              - { name: Infra, collectors: [{ type: classLike, value: '^App\\Infra\\.*' }] }
+              - { name: Legacy, collectors: [{ type: extends, value: 'App\\Base' }] }
+            ruleset:
+              Infra: ~
+              Legacy: ~
+            YAML);
+
+        // Guard has nothing to deny Infra to, but the plugin checks Legacy's uses of it.
+        self::assertSame(['Layer Legacy is selected by its inheritance: the plugin checks its uses of this layer, under `mago analyze`.'], self::translation($migration, 'Layer Infra')->notes);
     }
 
     public function testReportsALayerNoClassTakesAsMissing(): void

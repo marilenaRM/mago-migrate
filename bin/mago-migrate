@@ -5,7 +5,10 @@ declare(strict_types=1);
 
 use MagoMigrate\CsFixer\CsFixerMigrator;
 use MagoMigrate\CsFixer\RulesReader;
+use MagoMigrate\Deptrac\ConfigReader;
 use MagoMigrate\Deptrac\DeptracMigrator;
+use MagoMigrate\Deptrac\Paths;
+use MagoMigrate\Deptrac\SkipBaseline;
 use MagoMigrate\Mago\ConfigWriter;
 use MagoMigrate\Parity\CsFixerParityChecker;
 use MagoMigrate\Parity\DeptracParityChecker;
@@ -46,12 +49,15 @@ const USAGE = <<<'TXT'
           with the original one on the result: list what PHP-CS-Fixer still changes, and how
           much Mago reformats.
 
-      mago-migrate deptrac <deptrac.yaml> [--output=mago.toml] [--report=MIGRATION.md]
-          Translate a Deptrac configuration into `mago guard` restrictions. Write the
-          mago.toml next to the deptrac.yaml: its paths are relative to that directory.
+      mago-migrate deptrac <deptrac.yaml> [--output=mago.toml] [--baseline=file] [--mago=bin] [--report=MIGRATION.md]
+          Translate a Deptrac configuration into `mago guard` restrictions and the Deptrac
+          plugin, which `mago analyze` runs. Write the mago.toml next to the deptrac.yaml:
+          its paths are relative to that directory.
+          With --output, the skip_violations go to a guard baseline, by default
+          mago-guard-baseline.toml next to it: this runs Mago once.
 
       mago-migrate parity deptrac <deptrac.yaml> [--deptrac=bin] [--mago=bin] [--report=PARITY.md]
-          Run Deptrac and `mago guard` with the translated configuration from the
+          Run Deptrac, `mago guard` and the plugin with the translated configuration from the
           directory of the deptrac.yaml and compare their violations, layer by layer.
 
     TXT;
@@ -164,7 +170,15 @@ try {
             exit(0);
 
         case 2 === count($positional) && 'deptrac' === $positional[0]:
-            $migration = (new DeptracMigrator())->migrate($positional[1]);
+            // The plugin's worker reads the deptrac.yaml from the directory of the mago.toml.
+            $output = option($options, 'output');
+            $pluginConfig = null === $output || false === ($config = realpath($positional[1])) || false === ($directory = realpath(dirname($output))) ? null : Paths::relative($directory, $config);
+            $migration = (new DeptracMigrator())->migrate($positional[1], pluginConfig: $pluginConfig);
+            if (null !== ($file = $output) && [] !== (new ConfigReader())->read($positional[1])->skipViolations) {
+                $baseline = option($options, 'baseline') ?? dirname($file).'/mago-guard-baseline.toml';
+                $mago = new MagoRunner(executable(option($options, 'mago')) ?? binary(dirname((string) realpath($positional[1])), 'mago'));
+                $migration = (new SkipBaseline($mago))->record($migration, $positional[1], $baseline);
+            }
             output(option($options, 'output'), (new ConfigWriter())->write($migration));
             if (null !== $report = option($options, 'report')) {
                 output($report, (new MarkdownReport())->render($migration));
@@ -196,7 +210,7 @@ try {
 
         case 3 === count($positional) && ['parity', 'deptrac'] === array_slice($positional, 0, 2):
             $config = realpath($positional[2]) ?: throw new InvalidArgumentException(sprintf('%s does not exist.', $positional[2]));
-            $migration = (new DeptracMigrator())->migrate($config);
+            $migration = (new DeptracMigrator())->migrate($config, __DIR__.'/deptrac-extension', $config);
             $checker = new DeptracParityChecker(
                 new DeptracRunner(executable(option($options, 'deptrac')) ?? binary(dirname($config), 'deptrac')),
                 new MagoRunner(executable(option($options, 'mago')) ?? binary(dirname($config), 'mago')),

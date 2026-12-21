@@ -40,6 +40,15 @@ final readonly class Translation
     }
 
     /**
+     * @param list<string> $notes
+     * @param list<string> $extensionCodes added to the translation's own
+     */
+    public function with(array $notes, array $extensionCodes = []): self
+    {
+        return new self($this->sourceRule, $this->status, $this->lintRules, $this->analyzerCodes, $this->analyzerSettings, $notes, array_values(array_unique([...$this->extensionCodes, ...$extensionCodes])), $this->formatterSettings, $this->guardRestrictions);
+    }
+
+    /**
      * @return list<string> the Mago codes reporting this rule's findings
      */
     public function magoCodes(): array

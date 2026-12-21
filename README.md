@@ -40,8 +40,9 @@ bin/mago-migrate php-cs-fixer .php-cs-fixer.dist.php --path=src --output=mago.to
 bin/mago-migrate parity php-cs-fixer .php-cs-fixer.dist.php --path=src --report=PARITY.md
 ```
 
-Translate a Deptrac configuration into `mago guard` restrictions, then compare the two (Deptrac must
-be installed). Write the `mago.toml` next to the `deptrac.yaml`: its paths are relative to it.
+Translate a Deptrac configuration into `mago guard` restrictions and the Deptrac plugin, then compare
+them with Deptrac (Deptrac must be installed). Write the `mago.toml` next to the `deptrac.yaml`: its
+paths are relative to it.
 
 ```bash
 bin/mago-migrate deptrac deptrac.yaml --output=mago.toml --report=MIGRATION.md
@@ -282,25 +283,46 @@ How a layer is selected:
   into the fewest namespaces that hold nothing else. Run the migration again when a namespace joins
   the layer.
 - Mago tells the code depending on a layer apart by namespace only: a class sharing its namespace with
-  a class of another layer, or of none, is not checked as a depender. The report names those.
-- `extends`, `implements`, `inherits`, `attribute`, `uses`, `method`, `functionName`, `glob` and the
-  other collectors that read the code itself are not translated: the layer is reported as missing, and
-  its uses of other layers go unchecked.
-- `skip_violations` has no counterpart: Mago reports them, and a baseline
-  (`mago guard --generate-baseline`) records them. A private collector is read as a public one.
+  a class of another layer, or of none, is not checked as a depender by guard. The report names those,
+  and the plugin checks them.
+- `extends`, `implements`, `inherits` and `uses` select classes by their inheritance, which guard
+  cannot read: the plugin below checks those layers. `attribute`, `method`, `functionName`, `glob`
+  and the other collectors that read the code itself are not translated: the layer is reported as
+  missing, and its uses of other layers go unchecked.
+- `skip_violations` go to a guard baseline: with `--output`, the command runs `mago guard` once and
+  records what it reports in the skipped classes' files, as `mago-guard-baseline.toml` next to the
+  `mago.toml` (`--baseline` names another file). Mago keeps them by file and counts them: a further
+  use of a skipped class in that file is reported, and a use by another class of the same file is
+  skipped too.
 - Only `deptrac.yaml` (and older `depfile.yaml`) configurations are read, not `deptrac.php` ones.
 
-Every layer is approximate, for what Mago's guard does not count as a dependency: docblock types,
-`instanceof` and `catch`. Deptrac also reports a parent's dependencies again on each subclass in
-another layer, and Mago reports `use` statements, which Deptrac leaves out unless its analyser lists
-the `use` type.
+### The Deptrac plugin
+
+Guard does not count docblock types, `instanceof` nor `catch` as dependencies, cannot select a class
+by its inheritance, tells dependers apart by namespace only, and reads a private collector as a public
+one. The generated `mago.toml` also registers an analyzer plugin, `bin/deptrac-extension`, that
+reports what guard leaves out, in Deptrac's words (`mago-migrate-deptrac/deptrac-layer`): it reads the
+same `deptrac.yaml`, resolves docblocks the way Deptrac does (templates and aliases left out), follows
+the inheritance through Mago's codebase, and skips what guard already reports. Run both:
+
+```bash
+vendor/bin/mago guard
+vendor/bin/mago analyze
+```
+
+The plugin runs in PHP, so mago-migrate must be a dev dependency of the project.
+
+Deptrac also reports a parent's dependencies again on each subclass in another layer; Mago reports
+them once, on the parent. And Mago reports `use` statements, which Deptrac leaves out unless its
+analyser lists the `use` type.
 
 On [symfony/ai](https://github.com/symfony/ai) (99 layers, 1,173 classes in 1,258 files, 8 cores), the
 generated configuration has 120 restrictions, and with its own ruleset both tools report nothing.
 With a stricter ruleset (the agent component and the platform bridges may no longer use the platform
 component), Deptrac reports 7,836 violations, 5,376 once counted by file, line and class depended on.
-Mago reports 4,875 of those, and nothing else. The 501 left: 235 docblock types, 140 `instanceof`,
-123 inherited dependencies, 3 `catch`. Deptrac takes about 2.5 s, `mago guard` about 0.2 s.
+`mago guard` alone reports 4,875 of those; with the plugin, Mago reports 5,199, and nothing else. The
+177 left are all inherited dependencies. In the same run, Deptrac took about 5 s, `mago guard` about
+0.2 s and `mago analyze` about 1.9 s with the plugin (0.8 s without).
 
 ## Limits
 
