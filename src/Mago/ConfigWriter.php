@@ -27,8 +27,10 @@ final class ConfigWriter
 
         $lintRules = $migration->lintRules();
         $restrictions = $migration->guardRestrictions();
+        $perimeterRules = $migration->guardRules();
+        $guard = [] !== $restrictions || [] !== $perimeterRules;
         // A guard-only migration leaves the linter alone.
-        if ([] !== $migration->excludes && ([] !== $lintRules || [] === $restrictions)) {
+        if ([] !== $migration->excludes && ([] !== $lintRules || !$guard)) {
             $toml .= "\n[linter]\nexcludes = ".$this->value($migration->excludes)."\n";
         }
 
@@ -48,7 +50,7 @@ final class ConfigWriter
 
         $settings = $migration->analyzerSettings();
         // Analyzer plugins run on the files `mago analyze` reads: leave out the same ones.
-        if ([] !== $settings || ([] !== $migration->excludes && ([] === $restrictions || [] !== $migration->extensionHosts))) {
+        if ([] !== $settings || ([] !== $migration->excludes && (!$guard || [] !== $migration->extensionHosts))) {
             $toml .= "\n[analyzer]\n";
             if ([] !== $migration->excludes) {
                 $toml .= 'excludes = '.$this->value($migration->excludes)."\n";
@@ -58,7 +60,7 @@ final class ConfigWriter
             }
         }
 
-        if ([] !== $restrictions) {
+        if ($guard) {
             $toml .= "\n[guard]\n";
             if ([] !== $migration->excludes) {
                 $toml .= 'excludes = '.$this->value($migration->excludes)."\n";
@@ -71,6 +73,12 @@ final class ConfigWriter
                 foreach ($restriction as $key => $value) {
                     $toml .= $key.' = '.$this->value($value)."\n";
                 }
+            }
+            foreach ($perimeterRules as $rule) {
+                $toml .= "\n[[guard.perimeter.rules]]\n";
+                $toml .= 'namespace = '.$this->string($rule['namespace'])."\n";
+                $toml .= 'permit = ['.implode(', ', array_map(fn (string|array $path): string => \is_string($path) ? $this->string($path) : $this->inlineTable($path), $rule['permit']))."]\n";
+                $toml .= 'reason = '.$this->string($rule['reason'])."\n";
             }
         }
 

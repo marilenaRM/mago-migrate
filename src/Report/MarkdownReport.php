@@ -37,7 +37,7 @@ final class MarkdownReport
 
         if ([] !== $migration->formatterSettings() || [] !== $this->formatted($migration)) {
             $markdown .= $this->formatterUsage($migration);
-        } elseif ([] === $migration->guardRestrictions()) {
+        } elseif ([] === $migration->guardRestrictions() && [] === $migration->guardRules()) {
             $markdown .= "\nMago enables many more rules by default than the ones migrated here, and `mago analyze` reports type errors the source tool never looked for. Disable what you do not want in the generated mago.toml.\n";
         }
 
@@ -221,6 +221,10 @@ final class MarkdownReport
         if ([] !== $translation->guardRestrictions) {
             $count = \count($translation->guardRestrictions);
             $targets[] = \sprintf('`guard`: %d %s, %s', $count, 1 === $count ? 'restriction' : 'restrictions', isset($translation->guardRestrictions[0]['allow-from']) ? 'allow-from' : 'deny-from');
+        }
+        if ([] !== $translation->guardRules) {
+            $count = \count($translation->guardRules);
+            $targets[] = \sprintf('`guard`: %d perimeter %s', $count, 1 === $count ? 'rule' : 'rules');
         }
         if ([] !== $translation->extensionCodes) {
             $targets[] = '`extension:'.implode('`, `extension:', $translation->extensionCodes).'`';

@@ -3,6 +3,8 @@
 
 declare(strict_types=1);
 
+use MagoMigrate\Arkitect\ArkitectMigrator;
+use MagoMigrate\Arkitect\ConfigLoader;
 use MagoMigrate\CsFixer\CsFixerMigrator;
 use MagoMigrate\CsFixer\RulesReader;
 use MagoMigrate\Deptrac\ConfigReader;
@@ -10,6 +12,8 @@ use MagoMigrate\Deptrac\DeptracMigrator;
 use MagoMigrate\Deptrac\Paths;
 use MagoMigrate\Deptrac\SkipBaseline;
 use MagoMigrate\Mago\ConfigWriter;
+use MagoMigrate\Parity\ArkitectParityChecker;
+use MagoMigrate\Parity\ArkitectRunner;
 use MagoMigrate\Parity\CsFixerParityChecker;
 use MagoMigrate\Parity\DeptracParityChecker;
 use MagoMigrate\Parity\DeptracRunner;
@@ -59,6 +63,16 @@ const USAGE = <<<'TXT'
       mago-migrate parity deptrac <deptrac.yaml> [--deptrac=bin] [--mago=bin] [--report=PARITY.md]
           Run Deptrac, `mago guard` and the plugin with the translated configuration from the
           directory of the deptrac.yaml and compare their violations, layer by layer.
+
+      mago-migrate phparkitect <phparkitect.php> [--output=mago.toml] [--report=MIGRATION.md]
+          Translate a phpArkitect configuration into `mago guard` rules and the phpArkitect
+          plugin, which `mago analyze` runs. Write the mago.toml next to the phparkitect.php:
+          its paths are relative to that directory. phpArkitect must be installed: the
+          configuration is run to read its rules.
+
+      mago-migrate parity phparkitect <phparkitect.php> [--phparkitect=bin] [--mago=bin] [--report=PARITY.md]
+          Run phpArkitect, `mago guard` and the plugin with the translated configuration from
+          the directory of the phparkitect.php and compare their violations, rule by rule.
 
     TXT;
 
@@ -214,6 +228,32 @@ try {
             $checker = new DeptracParityChecker(
                 new DeptracRunner(executable(option($options, 'deptrac')) ?? binary(dirname($config), 'deptrac')),
                 new MagoRunner(executable(option($options, 'mago')) ?? binary(dirname($config), 'mago')),
+            );
+            output(option($options, 'report'), (new MarkdownReport())->render($migration, $checker->check($migration, $config)));
+
+            exit(0);
+
+        case 2 === count($positional) && 'phparkitect' === $positional[0]:
+            // The plugin's worker reads the phparkitect.php from the directory of the mago.toml.
+            $output = option($options, 'output');
+            $pluginConfig = null === $output || false === ($config = realpath($positional[1])) || false === ($directory = realpath(dirname($output))) ? null : Paths::relative($directory, $config);
+            $migration = (new ArkitectMigrator())->migrate($positional[1], pluginConfig: $pluginConfig);
+            output($output, (new ConfigWriter())->write($migration));
+            if (null !== $report = option($options, 'report')) {
+                output($report, (new MarkdownReport())->render($migration));
+            }
+
+            exit(0);
+
+        case 3 === count($positional) && ['parity', 'phparkitect'] === array_slice($positional, 0, 2):
+            $config = realpath($positional[2]) ?: throw new InvalidArgumentException(sprintf('%s does not exist.', $positional[2]));
+            // One loader: the phparkitect.php is required once.
+            $loader = new ConfigLoader();
+            $migration = (new ArkitectMigrator($loader))->migrate($config, __DIR__.'/phparkitect-extension', $config);
+            $checker = new ArkitectParityChecker(
+                new ArkitectRunner(executable(option($options, 'phparkitect')) ?? binary(dirname($config), 'phparkitect')),
+                new MagoRunner(executable(option($options, 'mago')) ?? binary(dirname($config), 'mago')),
+                loader: $loader,
             );
             output(option($options, 'report'), (new MarkdownReport())->render($migration, $checker->check($migration, $config)));
 

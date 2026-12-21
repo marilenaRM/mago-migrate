@@ -14,6 +14,8 @@ final readonly class Finding
         public string $message,
         /** the last line of the node it is reported on: tools disagree on whether a method starts at its attributes, its signature or its name */
         public ?int $endLine = null,
+        /** the issue's last note: the reason of a `mago guard` rule, the rule tag of a plugin issue */
+        public ?string $reason = null,
     ) {
     }
 
