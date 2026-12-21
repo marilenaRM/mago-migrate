@@ -51,7 +51,7 @@ final readonly class ArkitectParityChecker
         $baseline = $config->directory().'/'.ArkitectBaseline::FILE;
         try {
             // Both tools skip what the baseline holds.
-            $migration = (new ArkitectBaseline($this->mago, $this->writer, $this->loader))->record($migration, $config->file, $config->directory(), $base.'.baseline.toml');
+            $migration = (new ArkitectBaseline($this->mago, $this->writer, $this->loader))->record($migration, $config->file, $config->directory(), $base.'.baseline.toml')->migration;
             // The mago.toml is a temporary file: the worker runs in the workspace, as Mago would start it next to the project's.
             $migration = $migration->withExtensionHosts(array_map(static fn (array $host): array => ['workingDirectory' => $config->directory()] + $host, $migration->extensionHosts));
             file_put_contents($toml, $this->writer->write($migration));

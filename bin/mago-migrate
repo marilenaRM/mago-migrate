@@ -294,7 +294,11 @@ try {
             if (null !== $workspace && is_file(dirname((string) realpath($positional[1])).'/'.ArkitectBaseline::FILE)) {
                 // Only guard's part of the baseline runs Mago.
                 $mago = new MagoRunner(ArkitectBaseline::needsGuard($migration) ? (executable(option($options, 'mago')) ?? binary($workspace, 'mago')) : 'mago');
-                $migration = (new ArkitectBaseline($mago, loader: $loader))->record($migration, $positional[1], $workspace, option($options, 'baseline') ?? $workspace.'/mago-guard-baseline.toml');
+                $recorded = (new ArkitectBaseline($mago, loader: $loader))->record($migration, $positional[1], $workspace, option($options, 'baseline') ?? $workspace.'/mago-guard-baseline.toml');
+                $migration = $recorded->migration;
+                foreach ($recorded->warnings as $warning) {
+                    fwrite(STDERR, sprintf("Warning: %s\n", $warning));
+                }
             }
             if (null !== option($options, 'baseline') && null === $migration->guardBaseline) {
                 fwrite(STDERR, sprintf("Warning: no guard baseline written: it needs --output, a %s next to the phparkitect.php, and guard issues it holds.\n", ArkitectBaseline::FILE));

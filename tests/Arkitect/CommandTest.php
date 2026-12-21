@@ -17,6 +17,9 @@ final class CommandTest extends TestCase
     /** @var list<string> */
     private array $projects = [];
 
+    /** What the last migration printed. */
+    private string $output = '';
+
     protected function tearDown(): void
     {
         foreach ($this->projects as $project) {
@@ -43,6 +46,19 @@ final class CommandTest extends TestCase
         self::assertContains('mago-migrate-phparkitect/phparkitect-rule', array_map(static fn (string $issue): string => explode(' ', $issue)[0], $this->issues($above, 'analyze')));
     }
 
+    public function testAGuardBaselineNamingFilesByAbsolutePathIsWarnedOf(): void
+    {
+        $project = $this->project('config');
+        self::assertStringNotContainsString('Warning', $this->output);
+
+        // The mago.toml beside the configuration: the code is outside its directory.
+        exec(\sprintf('php %s phparkitect %s --output=%s 2>&1 >/dev/null', escapeshellarg(__DIR__.'/../../bin/mago-migrate'), escapeshellarg($project.'/config/phparkitect.php'), escapeshellarg($project.'/config/mago.toml')), $lines, $status);
+
+        self::assertSame(0, $status, implode("\n", $lines));
+        self::assertContains(\sprintf('Warning: The guard baseline names 2 files outside %s/config by absolute path, as Mago keys them: it matches in this checkout only. Put the mago.toml in a directory holding the code, such as the project root, then migrate again.', realpath($project)), $lines);
+        self::assertStringContainsString('file = "'.realpath($project).'/src/', (string) file_get_contents($project.'/config/mago-guard-baseline.toml'));
+    }
+
     /**
      * A copy of the fixture's code with its baselined configuration in the given directory,
      * migrated to a mago.toml at its root.
@@ -61,6 +77,7 @@ final class CommandTest extends TestCase
 
         exec(\sprintf('php %s phparkitect %s --output=%s 2>&1', escapeshellarg(__DIR__.'/../../bin/mago-migrate'), escapeshellarg($project.'/'.$directory.'/phparkitect.php'), escapeshellarg($project.'/mago.toml')), $lines, $status);
         self::assertSame(0, $status, implode("\n", $lines));
+        $this->output = implode("\n", $lines);
 
         return $project;
     }

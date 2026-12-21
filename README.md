@@ -468,10 +468,22 @@ issue all of whose violations have an entry on their own file and line goes to a
 (`[guard] baseline`), with the `use` statements and static property reads of that dependency in its
 file. The plugin gets the entries left, copied into the `mago.toml`, and matches them as phpArkitect
 does: by class and problem, the same line first. An entry whose line moved since phpArkitect wrote it
-is left to the plugin, so generate the baseline again before migrating. Mago keeps guard issues by
-file, code and message, and counts them: a further use of a baselined class in that file is reported,
-and the same use by another class of the file is skipped. An issue some of whose violations no entry
-takes stays reported. `parity phparkitect` applies the baseline to both tools.
+is left to the plugin: guard cannot see the plugin's violations, which may be the ones that entry
+belongs to, so it keeps reporting the issue. The command warns when guard reports violations that an
+entry matches by class and problem but not by line, and the migration report lists how many: run
+`phparkitect prune-baseline`, which refreshes the lines without adding entries, then migrate again.
+An entry without a line, which `prune-baseline` leaves so in a baseline that has none, is warned of
+too: `phparkitect generate-baseline` writes the lines, though it also records the violations reported
+now.
+Mago keeps guard issues by file, code and message, and counts them: a further use of a baselined
+class in that file is reported, and the same use by another class of the file is skipped. An issue
+some of whose violations no entry takes stays reported. `parity phparkitect` applies the baseline to
+both tools.
+
+Mago names a file outside its workspace, the `mago.toml`'s directory, by its absolute path, and the
+guard baseline matches that path only: neither a `../` path nor a glob does. A guard baseline for code
+outside that directory works in the checkout it was recorded in only, and the command warns of it.
+Put the `mago.toml` in a directory that holds the code, such as the project root.
 
 ### What the parity run found
 
