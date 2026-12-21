@@ -63,7 +63,7 @@ final class LevelMappingTest extends TestCase
 
     public function testListsWhatMagoLacks(): void
     {
-        $translation = $this->translation((new LevelMapping())->translations(6), 'missingType.iterableValue');
+        $translation = $this->translation((new LevelMapping())->translations(6), 'missingType.callable');
 
         self::assertSame(Status::Missing, $translation->status);
         self::assertSame([], $translation->magoCodes());

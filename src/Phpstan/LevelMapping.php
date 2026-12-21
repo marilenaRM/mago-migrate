@@ -98,7 +98,7 @@ final class LevelMapping
         'return.empty' => ['level' => 3, 'codes' => [3 => ['invalid-return-statement']], 'status' => Status::Approximate, 'notes' => ['Not covered by the fixtures.']],
         'assign.propertyType' => ['level' => 3, 'codes' => [3 => ['invalid-property-assignment-value', 'property-type-coercion'], 9 => ['mixed-property-type-coercion']], 'status' => Status::Equivalent],
         'property.defaultValue' => ['level' => 3, 'codes' => [3 => ['invalid-property-default-value']], 'status' => Status::Approximate, 'notes' => ['Not covered by the fixtures.']],
-        'offsetAccess.notFound' => ['level' => 3, 'codes' => [3 => ['undefined-int-array-index', 'undefined-string-array-index'], 7 => ['possibly-undefined-int-array-index', 'possibly-undefined-string-array-index']], 'status' => Status::Approximate, 'notes' => ['Mago does not report an array-shape key that might be missing, PHPStan\'s "Offset might not exist": turning allow-possibly-undefined-array-keys off reports other array accesses instead.']],
+        'offsetAccess.notFound' => ['level' => 3, 'codes' => [3 => ['undefined-int-array-index', 'undefined-string-array-index'], 7 => ['possibly-undefined-int-array-index', 'possibly-undefined-string-array-index']], 'status' => Status::Approximate, 'notes' => ['Mago reports a key that might be missing from a declared array shape, but not from a shape PHPStan infers from the code that builds the array, which Mago infers as a general array.']],
         'offsetAccess.nonOffsetAccessible' => ['level' => 3, 'codes' => [3 => ['invalid-array-access', 'null-array-access', 'false-array-access', 'impossible-array-access'], 7 => ['possibly-invalid-array-access', 'possibly-false-array-access'], 8 => ['possibly-null-array-access'], 9 => ['mixed-array-access', 'mixed-array-assignment']], 'status' => Status::Approximate, 'notes' => ['Mago reports a mixed array once per access in a chain, PHPStan once per expression.']],
         'offsetAccess.invalidOffset' => ['level' => 3, 'codes' => [3 => ['invalid-array-index', 'mismatched-array-index'], 8 => ['possibly-null-array-index'], 9 => ['mixed-array-index']], 'status' => Status::Approximate, 'notes' => ['Not covered by the fixtures.']],
         'foreach.nonIterable' => ['level' => 3, 'codes' => [3 => ['invalid-iterator', 'null-iterator', 'false-iterator', 'non-iterable-object-iteration'], 7 => ['possibly-invalid-iterator', 'possibly-false-iterator'], 8 => ['possibly-null-iterator']], 'status' => Status::Approximate, 'notes' => ['Not covered by the fixtures.']],
@@ -149,6 +149,7 @@ final class LevelMapping
         'missingType.parameter' => ['level' => 6, 'codes' => [6 => ['missing-parameter-type']], 'status' => Status::Equivalent, 'settings' => ['check-missing-type-hints' => true]],
         'missingType.return' => ['level' => 6, 'codes' => [6 => ['missing-return-type']], 'status' => Status::Equivalent, 'settings' => ['check-missing-type-hints' => true]],
         'missingType.property' => ['level' => 6, 'codes' => [6 => ['missing-property-type']], 'status' => Status::Equivalent, 'settings' => ['check-missing-type-hints' => true]],
+        'missingType.iterableValue' => ['level' => 6, 'codes' => [6 => ['imprecise-type']], 'status' => Status::Approximate, 'settings' => ['check-missing-type-hints' => true], 'notes' => ['Mago reports a plain array or iterable, not a list, a Traversable or a generic class without its value type.']],
         'missingType.generics' => ['level' => 6, 'codes' => [6 => ['missing-template-parameter']], 'status' => Status::Approximate, 'notes' => ['Mago reports a generic class used without its template arguments only where it resolves the type.']],
 
         // Off by default in every level: turned on by a parameter.
@@ -165,7 +166,6 @@ final class LevelMapping
         'classConstant.unused' => [4, 'Mago has no check for it.'],
         'property.unusedType' => [4, 'Mago does not report a property type wider than every value assigned to it.'],
         'argument.templateType' => [5, 'Mago has no check for it.'],
-        'missingType.iterableValue' => [6, 'Mago does not require the value type of an iterable.'],
         'missingType.callable' => [6, 'Mago does not require a callable\'s signature.'],
     ];
 

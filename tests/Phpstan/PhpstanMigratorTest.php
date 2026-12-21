@@ -95,7 +95,7 @@ final class PhpstanMigratorTest extends TestCase
             ['identifier' => 'function.notFound'],
             ['identifier' => 'arguments.count', 'path' => '/project/src/Legacy.php'],
             ['message' => '#^Bar#', 'identifier' => 'return.type'],
-            ['identifier' => 'missingType.iterableValue'],
+            ['identifier' => 'missingType.callable'],
             ['identifier' => 'function.notFound', 'paths' => ['*/tests/*']],
         ]);
         $migration = (new PhpstanMigrator())->migrate($parameters, null, '/project', null, 'phpstan.neon');

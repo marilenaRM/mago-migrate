@@ -270,15 +270,17 @@ extensions and without its ignoreErrors, so both tools see the same code without
 |---|---|---|---|---|---|---|
 | 2 | 161 | 70 | 87 / 4 | 922 | 19.3 s | 1.4–1.8 s |
 | 5 | 193 | 74 | 99 / 20 | 1212 | 14.9 s | 1.2 s |
-| 9 | 1357 | 809 | 299 / 249 | 2632 | 15.4 s | 1.3 s |
-| 10 | 2000 | 1357 | 393 / 250 | 2084 | 12.0 s | 1.0–1.7 s |
+| 9 | 1357 | 972 | 333 / 52 | 2640 | 15.4 s | 1.3 s |
+| 10 | 2000 | 1520 | 427 / 53 | 2092 | 12.0 s | 1.0–1.7 s |
 
 PHPStan with an empty result cache; Mago, three runs. At level 9, matched / PHPStan only by
 identifier: `argument.type` 216/21, `offsetAccess.nonOffsetAccessible` 155/9, `method.nonObject`
 119/8, `return.type` 61/6, `binaryOp.invalid` 30/0, `foreach.nonIterable` 28/0, `cast.double` 26/0,
-`missingType.parameter` 24/6, `generics.notGeneric` 49/48, `class.notFound` 14/39. Missing in Mago:
-`missingType.iterableValue` (197), `offsetAccess.notFound` "might not exist" (54), `cast.int` and
-`cast.string` of mixed (45), `missingType.generics` (2 of 47 matched), `argument.templateType` (31).
+`missingType.parameter` 24/6, `missingType.iterableValue` 163/34, `generics.notGeneric` 49/48,
+`class.notFound` 14/39. Missing in Mago: `cast.int` and `cast.string` of mixed (45),
+`missingType.generics` (2 of 47 matched), `argument.templateType` (31). `offsetAccess.notFound`
+"might not exist" (54) is a difference of inference: Mago reports a key missing from a declared
+shape, not from a shape PHPStan infers from the code that builds the array.
 
 Where Mago reports more:
 
