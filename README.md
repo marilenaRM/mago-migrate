@@ -11,9 +11,10 @@ A configuration file can be translated in seconds. What the translation does not
 the new tool agrees with the old one. So `mago-migrate` does both: it writes the `mago.toml`, then runs
 both tools on your code and lists, rule by rule, the findings only one of them reports.
 
-Three sources are supported: PHPMD, whose rules become `mago lint` and `mago analyze` checks,
-PHP-CS-Fixer, whose fixers become `mago fmt` settings and `mago lint` fixes, and Deptrac, whose layers
-become `mago guard` restrictions.
+Four sources are supported: PHPMD, whose rules become `mago lint` and `mago analyze` checks,
+PHP-CS-Fixer, whose fixers become `mago fmt` settings and `mago lint` fixes, Deptrac, whose layers
+become `mago guard` restrictions, and phpArkitect, whose rules become `mago guard` rules and an
+analyzer plugin.
 
 ## Usage
 
@@ -47,6 +48,14 @@ paths are relative to it.
 ```bash
 bin/mago-migrate deptrac deptrac.yaml --output=mago.toml --report=MIGRATION.md
 bin/mago-migrate parity deptrac deptrac.yaml --report=PARITY.md
+```
+
+Translate a phpArkitect configuration, then compare (phpArkitect must be installed). Write the
+`mago.toml` next to the `phparkitect.php`, for the same reason.
+
+```bash
+bin/mago-migrate phparkitect phparkitect.php --output=mago.toml --report=MIGRATION.md
+bin/mago-migrate parity phparkitect phparkitect.php --report=PARITY.md
 ```
 
 `--include=vendor` lets Mago read your dependencies for their types without reporting on them. The
@@ -324,10 +333,57 @@ component), Deptrac reports 7,836 violations, 5,376 once counted by file, line a
 177 left are all inherited dependencies. In the same run, Deptrac took about 5 s, `mago guard` about
 0.2 s and `mago analyze` about 1.9 s with the plugin (0.8 s without).
 
+## phpArkitect rules as `mago guard` rules and a plugin
+
+The configuration is run as phpArkitect runs it: the `phparkitect.php` closure fills phpArkitect's own
+`Config`, and its class sets and rules are read from there. A rule selecting its classes with a single
+`ResideInOneOfTheseNamespaces` of plain namespaces, without `except()`, has its dependency expressions
+translated to guard:
+
+- `NotDependsOnTheseNamespaces` becomes `[[guard.perimeter.restrictions]]`, one per namespace denied,
+  `deny-from` the selected namespaces. Its second argument, namespaces to leave out, cannot be carved
+  out of a restriction: when it lies inside a denied namespace, the rule goes to the plugin.
+- `DependsOnlyOnTheseNamespaces` and `NotHaveDependencyOutsideNamespace` become
+  `[[guard.perimeter.rules]]`, allowlists. Mago applies the most specific rule only and denies
+  everything to a namespace no rule covers, so the migration writes one rule per namespace found today
+  under the selected one (phpArkitect lets each class use its own namespace), and an `@all` rule for
+  every other root namespace. Two rules claiming the same namespace leave the later one to the plugin.
+- PHP's own classes are permitted as `@native`, and functions and constants as `@all`: phpArkitect
+  counts neither.
+
+Everything else (structure, names, attributes, `except()`, wildcards in selectors, and every expression
+that is not about dependencies) goes to an analyzer plugin, `bin/phparkitect-extension`
+(`mago-migrate-phparkitect/phparkitect-rule`). It builds phpArkitect's `ClassDescription` of each class
+from Mago's tree, then runs phpArkitect's own expressions on it, so the messages are phpArkitect's. For
+a rule guard took, it runs the dependency expressions on what guard does not read: docblock types,
+`instanceof`, `catch` and typed constants. Run both:
+
+```bash
+vendor/bin/mago guard
+vendor/bin/mago analyze
+```
+
+A rule is **equivalent** when the plugin alone runs it, with expressions the fixtures under
+`tests/Fixtures/phparkitect` cover, and **approximate** when guard takes part: guard also reports `use`
+statements, static property reads, and the native type of a property whose `@var` docblock phpArkitect
+reads in its place; and it checks every class of the Mago paths, where a class set may take fewer.
+The plugin runs in PHP with phpArkitect's classes, so mago-migrate must be a dev dependency of the
+project. A `phparkitect-baseline.json` is not translated.
+
+### What the parity run found
+
+On the fixtures, all ten rules agree: 31 findings in both tools, and one Mago-only, a static property
+read. On [Sylius](https://github.com/Sylius/Sylius), a project that uses phpArkitect (3,491 files under
+`src/Sylius/{Component,Bundle}`, 8 cores), its own configuration (8 rules) reports nothing in either
+tool. With a stricter one (8 rules: 2 restrictions, 2 perimeter rules, 4 plugin rules, 3,491 files
+checked), both tools report the same 118 findings; Mago reports 3 more, all native property types
+under a generic `@var` (`PriorityQueue<…>`). phpArkitect took about 15 s, `mago guard` about 0.2 s and
+`mago analyze` about 2.3 s with the plugin (0.5 s without).
+
 ## Limits
 
 - Custom PHPMD rules (`<rule class="…">`) and rulesets outside PHPMD's own are listed, not migrated.
-- Deptrac's limits are listed in its section above.
+- Deptrac's and phpArkitect's limits are listed in their sections above.
 - `@SuppressWarnings(PHPMD.…)` annotations are not translated to Mago's `@mago-expect`: suppressed
   findings would show up as Mago-only in a parity run (Kimai has none, so this is untested).
 - Mago enables many rules by default and `mago analyze` reports type errors PHPMD never looked for;

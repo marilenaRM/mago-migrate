@@ -68,7 +68,7 @@ final readonly class MagoRunner
         $findings = [];
         foreach ($this->read($this->process->run($command, $workspace, [0, 1]), $codes) as $finding) {
             $file = str_starts_with($finding->file, '/') ? $finding->file : $workspace.'/'.$finding->file;
-            $findings[] = new Finding(realpath($file) ?: $file, $finding->line, $finding->check, $finding->message, $finding->endLine);
+            $findings[] = new Finding(realpath($file) ?: $file, $finding->line, $finding->check, $finding->message, $finding->endLine, $finding->reason);
         }
 
         return $findings;
@@ -83,7 +83,7 @@ final readonly class MagoRunner
         $findings = [];
         foreach ($this->read($this->process->run($command, $workspace, [0, 1])) as $finding) {
             $file = str_starts_with($finding->file, '/') ? $finding->file : $workspace.'/'.$finding->file;
-            $findings[] = new Finding(realpath($file) ?: $file, $finding->line, $finding->check, $finding->message, $finding->endLine);
+            $findings[] = new Finding(realpath($file) ?: $file, $finding->line, $finding->check, $finding->message, $finding->endLine, $finding->reason);
         }
 
         return $findings;
@@ -96,7 +96,7 @@ final readonly class MagoRunner
      */
     private function read(string $output, ?array $codes = null): array
     {
-        /** @var array{issues: list<array{code: string, message: string, annotations: list<array{kind: string, span: array{file_id: array{path: string}, start: array{line: int}, end: array{line: int}}}>}>} $report */
+        /** @var array{issues: list<array{code: string, message: string, notes?: list<string>, annotations: list<array{kind: string, span: array{file_id: array{path: string}, start: array{line: int}, end: array{line: int}}}>}>} $report */
         $report = json_decode($output, true, flags: \JSON_THROW_ON_ERROR);
 
         $findings = [];
@@ -115,7 +115,8 @@ final readonly class MagoRunner
             }
 
             $path = $primary['span']['file_id']['path'];
-            $findings[] = new Finding(realpath($path) ?: $path, $primary['span']['start']['line'], $issue['code'], $issue['message'], $primary['span']['end']['line']);
+            $notes = $issue['notes'] ?? [];
+            $findings[] = new Finding(realpath($path) ?: $path, $primary['span']['start']['line'], $issue['code'], $issue['message'], $primary['span']['end']['line'], [] === $notes ? null : $notes[\count($notes) - 1]);
         }
 
         return $findings;

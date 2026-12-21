@@ -1,0 +1,35 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use Composer\XdebugHandler\XdebugHandler;
+use Mago\Sdk\Worker;
+use MagoMigrate\Extension\ArkitectExtension;
+
+$autoloaded = false;
+foreach ([__DIR__.'/../vendor/autoload.php', __DIR__.'/../../../autoload.php'] as $autoload) {
+    if (is_file($autoload)) {
+        require $autoload;
+        $autoloaded = true;
+
+        break;
+    }
+}
+
+if (!$autoloaded) {
+    fwrite(STDERR, "phparkitect-extension cannot find Composer's autoloader: install mago-migrate with Composer.\n");
+    exit(1);
+}
+
+// Restart without Xdebug: it slows the plugin down.
+(new XdebugHandler('MAGO_MIGRATE'))->check();
+
+// Mago starts this worker; the phparkitect.php and the rules guard checks come from the extension host's environment in mago.toml.
+$settings = getenv(ArkitectExtension::VARIABLE);
+if (false === $settings || '' === $settings) {
+    fwrite(STDERR, ArkitectExtension::VARIABLE." is not set.\n");
+    exit(64);
+}
+
+(new Worker(ArkitectExtension::fromEnvironment($settings)))->run();

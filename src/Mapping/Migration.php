@@ -24,6 +24,7 @@ final readonly class Migration
      * @param string|null $phpVersion the oldest PHP version the code runs on: Mago prints no syntax a newer one introduced
      * @param list<string>      $differences  what sets Mago apart from the source tool for every rule
      * @param string|null       $guardBaseline the `mago guard` baseline file, relative to the workspace
+     * @param list<array{namespace: string, permit: list<string|array{path: string, kinds: list<string>}>, reason: string}> $perimeterDefaults `[[guard.perimeter.rules]]` no translation asks for: perimeter rules deny what they do not permit, so every other namespace is given one that permits all
      */
     public function __construct(
         public string $source,
@@ -37,6 +38,7 @@ final readonly class Migration
         public ?string $phpVersion = null,
         public array $differences = [],
         public ?string $guardBaseline = null,
+        public array $perimeterDefaults = [],
     ) {
     }
 
@@ -77,11 +79,19 @@ final readonly class Migration
     }
 
     /**
+     * @return list<array{namespace: string, permit: list<string|array{path: string, kinds: list<string>}>, reason: string}> the translations' perimeter rules, then the defaults
+     */
+    public function guardRules(): array
+    {
+        return [...array_merge(...array_map(static fn (Translation $translation): array => $translation->guardRules, $this->translations)), ...$this->perimeterDefaults];
+    }
+
+    /**
      * @param list<string> $paths
      */
     public function withPaths(array $paths): self
     {
-        return new self($this->source, $this->translations, $this->unsupported, $this->excludes, $paths, $this->includes, $this->extensionHosts, $this->formatterDefaults, $this->phpVersion, $this->differences, $this->guardBaseline);
+        return new self($this->source, $this->translations, $this->unsupported, $this->excludes, $paths, $this->includes, $this->extensionHosts, $this->formatterDefaults, $this->phpVersion, $this->differences, $this->guardBaseline, $this->perimeterDefaults);
     }
 
     /**
@@ -90,7 +100,7 @@ final readonly class Migration
      */
     public function withGuardBaseline(string $file, array $unsupported, array $differences): self
     {
-        return new self($this->source, $this->translations, $unsupported, $this->excludes, $this->paths, $this->includes, $this->extensionHosts, $this->formatterDefaults, $this->phpVersion, [...$this->differences, ...$differences], $file);
+        return new self($this->source, $this->translations, $unsupported, $this->excludes, $this->paths, $this->includes, $this->extensionHosts, $this->formatterDefaults, $this->phpVersion, [...$this->differences, ...$differences], $file, $this->perimeterDefaults);
     }
 
     /**

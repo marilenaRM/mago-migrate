@@ -132,7 +132,7 @@ final readonly class DeptracMigrator
             'Deptrac configuration '.basename($config->file),
             $translations,
             $unread,
-            $this->excludes($config, $files),
+            Paths::excludes($config->baseDirectory, $files),
             array_map(fn (string $path): string => Paths::relative($config->baseDirectory, $config->absolute($path)), $config->paths),
             extensionHosts: $hosts,
             differences: [...($plugin ? self::PLUGIN_NOTES : self::NOTES), ...(\in_array('use', $config->types, true) ? [] : [self::USE_NOTE])],
@@ -194,44 +194,5 @@ final readonly class DeptracMigrator
         }
 
         return new Translation('Layer '.$layer, Status::Approximate, notes: [] === $notes ? [self::ONLY_DIFFERENCES] : array_values(array_unique($notes)), guardRestrictions: $restrictions);
-    }
-
-    /**
-     * The files Deptrac leaves out, relative to its configuration: a directory under it whose
-     * PHP files are all left out becomes `directory/**`. Mago ignores a glob that climbs out of
-     * its workspace, so files outside it are listed one by one.
-     *
-     * @param array<string, bool> $files whether each file is left out, by real path
-     *
-     * @return list<string>
-     */
-    private function excludes(Config $config, array $files): array
-    {
-        $prefix = rtrim($config->baseDirectory, '/').'/';
-        $directories = [];
-        foreach ($files as $file => $excluded) {
-            $directory = \dirname($file);
-            while (str_starts_with($directory.'/', $prefix) && $directory.'/' !== $prefix) {
-                $directories[$directory] = ($directories[$directory] ?? true) && $excluded;
-                $directory = \dirname($directory);
-            }
-        }
-
-        $excludes = [];
-        foreach ($files as $file => $excluded) {
-            if (!$excluded) {
-                continue;
-            }
-            // The outermost directory left out whole.
-            $covering = null;
-            for ($directory = \dirname($file); isset($directories[$directory]); $directory = \dirname($directory)) {
-                if ($directories[$directory]) {
-                    $covering = $directory;
-                }
-            }
-            $excludes[null === $covering ? Paths::relative($config->baseDirectory, $file) : Paths::relative($config->baseDirectory, $covering).'/**'] = true;
-        }
-
-        return array_keys($excludes);
     }
 }

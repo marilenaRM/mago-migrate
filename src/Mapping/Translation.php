@@ -20,6 +20,7 @@ final readonly class Translation
      * @param list<string>                                   $extensionCodes   the issue codes of Mago extension rules that take over
      * @param array<string, bool|int|string>                 $formatterSettings [formatter] settings of `mago fmt` that take over
      * @param list<array<string, string|list<string>>>        $guardRestrictions `[[guard.perimeter.restrictions]]` entries that take over
+     * @param list<array{namespace: string, permit: list<string|array{path: string, kinds: list<string>}>, reason: string}> $guardRules `[[guard.perimeter.rules]]` entries that take over: allowlists, one per depending namespace
      */
     public function __construct(
         public string $sourceRule,
@@ -31,6 +32,7 @@ final readonly class Translation
         public array $extensionCodes = [],
         public array $formatterSettings = [],
         public array $guardRestrictions = [],
+        public array $guardRules = [],
     ) {
     }
 
@@ -45,7 +47,7 @@ final readonly class Translation
      */
     public function with(array $notes, array $extensionCodes = []): self
     {
-        return new self($this->sourceRule, $this->status, $this->lintRules, $this->analyzerCodes, $this->analyzerSettings, $notes, array_values(array_unique([...$this->extensionCodes, ...$extensionCodes])), $this->formatterSettings, $this->guardRestrictions);
+        return new self($this->sourceRule, $this->status, $this->lintRules, $this->analyzerCodes, $this->analyzerSettings, $notes, array_values(array_unique([...$this->extensionCodes, ...$extensionCodes])), $this->formatterSettings, $this->guardRestrictions, $this->guardRules);
     }
 
     /**
@@ -53,6 +55,6 @@ final readonly class Translation
      */
     public function magoCodes(): array
     {
-        return [...array_keys($this->lintRules), ...$this->extensionCodes, ...$this->analyzerCodes, ...([] === $this->guardRestrictions ? [] : [self::GUARD])];
+        return [...array_keys($this->lintRules), ...$this->extensionCodes, ...$this->analyzerCodes, ...([] === $this->guardRestrictions && [] === $this->guardRules ? [] : [self::GUARD])];
     }
 }
