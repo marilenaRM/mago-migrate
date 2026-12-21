@@ -35,6 +35,10 @@ final class SampleParityTest extends TestCase
     {
         $results = (self::$checker ??= new SampleChecker())->check($fixer);
 
+        if ([] !== array_filter(array_column($results, 'forkOnly')) && \in_array(getenv('MAGO_MIGRATE_MAGO'), [false, ''], true)) {
+            self::markTestSkipped('Needs a Mago built from the fork: set MAGO_MIGRATE_MAGO to its binary.');
+        }
+
         $failures = [];
         foreach ($results as $result) {
             if (Status::Equivalent === $result['status'] && !$result['ok']) {

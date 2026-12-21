@@ -315,12 +315,18 @@ On the common rule sets:
 
 | Set | Fixers | Equivalent | Approximate | Missing |
 |---|---|---|---|---|
-| `@PSR12` | 51 | 36 | 9 | 6 |
-| `@PER-CS` | 62 | 44 | 11 | 7 |
-| `@Symfony` | 151 | 75 | 18 | 58 |
-| `@Symfony` + `@Symfony:risky` | 191 | 78 | 22 | 91 |
+| `@PSR12` | 51 | 37 | 9 | 5 |
+| `@PER-CS` | 62 | 45 | 11 | 6 |
+| `@Symfony` | 151 | 76 | 18 | 57 |
+| `@Symfony` + `@Symfony:risky` | 191 | 79 | 22 | 90 |
 
-Of the 91 missing fixers in `@Symfony` + `@Symfony:risky`, 27 rewrite docblocks or PHPUnit tests
+`elseif` counts as equivalent through `prefer-elseif = true`, a setting that only a Mago built from
+the [marilenaRM/mago](https://github.com/marilenaRM/mago) fork (branch `feat/formatter-prefer-elseif`)
+knows: a released Mago refuses the generated `mago.toml` (`unknown field`) and stops. Drop the line,
+or `elseif` from the configuration, to use a released Mago. The sample test of `elseif` is skipped
+unless `MAGO_MIGRATE_MAGO` names such a binary.
+
+Of the 90 missing fixers in `@Symfony` + `@Symfony:risky`, 27 rewrite docblocks or PHPUnit tests
 (`phpdoc_*`, `php_unit_*`), which Mago leaves alone; most others rewrite code Mago has no fix for
 (`no_superfluous_phpdoc_tags`, `no_useless_concat_operator`, `fully_qualified_strict_types`,
 `global_namespace_import`…). Keep PHP-CS-Fixer for those, with only those rules.

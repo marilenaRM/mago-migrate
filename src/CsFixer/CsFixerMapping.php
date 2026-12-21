@@ -69,6 +69,9 @@ final class CsFixerMapping
     /** The note of a fixer whose Mago rule reports the code without fixing it; the tests check it reports. */
     public const string REPORTED = 'Mago reports it but does not fix it: `mago lint` fails until you do.';
 
+    /** A setting that only a Mago built from the marilenaRM/mago fork knows: a released Mago refuses the configuration. */
+    public const string FORK_ONLY = 'Needs a Mago built from the marilenaRM/mago fork (branch `feat/formatter-prefer-elseif`): a released Mago refuses `prefer-elseif` and stops.';
+
     /** no_extra_blank_lines tokens Mago leaves a blank line after or before, as written. */
     private const array KEPT_BLANK_LINES = ['break', 'case', 'default', 'switch'];
 
@@ -143,6 +146,7 @@ final class CsFixerMapping
                 'Mago keeps spaces inside a cast\'s parentheses: `( string ) $a`.',
             ),
             'constant_case' => $this->format($fixer, Status::Equivalent, ['uppercase-literal-keyword' => 'upper' === $options['case']]),
+            'elseif' => $this->format($fixer, Status::Equivalent, ['prefer-elseif' => true], self::FORK_ONLY),
             'control_structure_continuation_position' => $this->format($fixer, Status::Equivalent, ['following-clause-on-newline' => 'next_line' === $options['position']]),
             'function_declaration' => $this->format($fixer, Status::Approximate, [
                 'space-before-closure-parameter-list-parenthesis' => 'one' === $options['closure_function_spacing'],
