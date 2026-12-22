@@ -501,6 +501,12 @@ checked), both tools report the same 118 findings; Mago reports 3 more, all nati
 under a generic `@var` (`PriorityQueue<…>`). phpArkitect took about 15 s, `mago guard` about 0.2 s and
 `mago analyze` about 2.3 s with the plugin (0.5 s without).
 
+## Psalm
+
+There is no Psalm source yet. [docs/psalm.md](docs/psalm.md) runs the example of each of Psalm's 351
+issues through Mago: 228 have an equivalent, 21 a partial one, 93 none, among them taint analysis,
+purity and part of the unused-code checks. It also lists what a Psalm source still needs.
+
 ## Limits
 
 - Custom PHPMD rules (`<rule class="…">`) and rulesets outside PHPMD's own are listed, not migrated.
