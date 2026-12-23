@@ -69,7 +69,9 @@ final readonly class SourceComparison
 
         $mago = [];
         foreach ($issues as $issue) {
-            $file = realpath(str_starts_with($issue->file, '/') ? $issue->file : $this->workspace.'/'.$issue->file) ?: $issue->file;
+            $file = str_starts_with($issue->file, '/') ? $issue->file : $this->workspace.'/'.$issue->file;
+            // A linked file may be known by the link.
+            $file = isset($checked[$file]) ? $file : (realpath($file) ?: $issue->file);
             // The source tool may leave out files Mago reads.
             if (isset($checked[$file]) && !isset($aborted[self::relative($file, $this->workspace)])) {
                 $mago[$issue->check.' '.$file.':'.$issue->line] ??= $this->relativeTo($issue, self::relative($file, $this->workspace));

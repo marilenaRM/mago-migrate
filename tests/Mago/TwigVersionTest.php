@@ -15,8 +15,9 @@ final class TwigVersionTest extends TestCase
     #[TestWith([null, '^3.15 || ^4.0', '3.15'])]
     #[TestWith([null, '^4.0', '3.29'])]
     #[TestWith([null, '^3', '3.0'])]
-    #[TestWith([null, '*', null])]
-    #[TestWith([null, null, null])]
+    // Through another package, such as symfony/twig-bundle.
+    #[TestWith([null, '*', '3.21'])]
+    #[TestWith([null, null, '3.21'])]
     #[TestWith(['project', null, '3.21'])]
     public function testAnApplicationHasItsLockedVersionALibraryItsLowest(?string $type, ?string $constraint, ?string $expected): void
     {

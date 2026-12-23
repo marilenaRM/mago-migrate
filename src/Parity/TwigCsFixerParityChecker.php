@@ -7,6 +7,7 @@ namespace MagoMigrate\Parity;
 use MagoMigrate\Mago\ConfigWriter;
 use MagoMigrate\Mapping\Migration;
 use MagoMigrate\TwigCsFixer\Config;
+use MagoMigrate\TwigCsFixer\Rule;
 
 final readonly class TwigCsFixerParityChecker
 {
@@ -24,17 +25,20 @@ final readonly class TwigCsFixerParityChecker
     /**
      * @param Config      $config what the migration was made from
      * @param string|null $file   the configuration file, absolute; null for the workspace's, or the defaults
+     * @param string|null $directory where Twig-CS-Fixer runs; null for the workspace
      */
-    public function check(Migration $migration, Config $config, ?string $file, string $workspace): SourceParity
+    public function check(Migration $migration, Config $config, ?string $file, string $workspace, ?string $directory = null): SourceParity
     {
         $workspace = realpath($workspace) ?: $workspace;
+        $directory ??= $workspace;
+        $ignored = array_map(static fn (Rule $rule): string => $rule->class, $config->homonyms());
         // Mago finds no other template in a directory.
         $files = array_values(array_filter($config->files, static fn (string $template): bool => str_ends_with($template, '.twig')));
         if ([] === $files) {
             throw new \RuntimeException('Twig-CS-Fixer finds no .twig file: pass --path.');
         }
 
-        $before = $this->twigCsFixer->run($file, $workspace, $files);
+        $before = $this->twigCsFixer->run($file, $directory, $files, $ignored);
         $code = new CodeCopy($workspace, array_map(static fn (string $template): string => SourceComparison::relative($template, $workspace), $files), $this->process);
         $copy = $code->directory;
 
@@ -53,8 +57,8 @@ final readonly class TwigCsFixerParityChecker
 
             $this->process->run([$this->mago, '--workspace', $copy, '--config', $copy.'/mago.toml', '--no-version-check', '--colors', 'never', 'twig:fmt'], $copy, [0, 1]);
             [$changed, $added, $removed] = $code->diff();
-            // From the workspace, as before: a configuration may name files relative to it.
-            $after = $this->twigCsFixer->run($file, $workspace, array_map(static fn (string $template): string => $copy.'/'.$template, $code->files));
+            // From the same directory, as before: a configuration may name files relative to it.
+            $after = $this->twigCsFixer->run($file, $directory, array_map(static fn (string $template): string => $copy.'/'.$template, $code->files), $ignored);
         } finally {
             $code->remove();
         }

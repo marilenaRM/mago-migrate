@@ -18,15 +18,44 @@ require $autoload;
 
 $config = (new TwigCsFixer\Config\ConfigResolver((string) getcwd()))->resolveConfig($paths, '' === $file ? null : $file, true);
 $finder = $config->getFinder();
+
+// Absolute, but not through links: Mago names a linked template by the link. Out of the current directory, the real path.
+$absolute = static function (string $path): string|false {
+    $current = (string) getcwd();
+    $parts = [];
+    foreach (explode('/', str_starts_with($path, '/') ? $path : $current.'/'.$path) as $part) {
+        if ('..' === $part) {
+            array_pop($parts);
+        } elseif ('' !== $part && '.' !== $part) {
+            $parts[] = $part;
+        }
+    }
+    $plain = '/'.implode('/', $parts);
+
+    return ($plain === $current || str_starts_with($plain, $current.'/')) && file_exists($plain) ? $plain : realpath($path);
+};
+
 $files = [];
 foreach ($finder as $found) {
-    $files[] = realpath($found->getPathname());
+    $files[] = $absolute($found->getPathname());
 }
 
 $directories = $paths;
 if ([] === $paths) {
     /** @var list<string> $directories */
     $directories = (new ReflectionProperty(Symfony\Component\Finder\Finder::class, 'dirs'))->getValue($finder);
+}
+
+// The directories the finder goes into, whatever it asks of the files there.
+$entered = [];
+if ([] !== (new ReflectionProperty(Symfony\Component\Finder\Finder::class, 'dirs'))->getValue($finder)) {
+    $walker = (clone $finder)->directories();
+    foreach (['names', 'notNames', 'filters', 'depths', 'sizes', 'dates', 'iterators', 'contains', 'notContains', 'paths'] as $property) {
+        (new ReflectionProperty(Symfony\Component\Finder\Finder::class, $property))->setValue($walker, []);
+    }
+    foreach ($walker as $found) {
+        $entered[] = $absolute($found->getPathname());
+    }
 }
 
 $ruleset = $config->getRuleset();
@@ -44,6 +73,7 @@ foreach ($ruleset->allowNonFixableRules()->getRules() as $rule) {
 echo json_encode([
     'twig' => Twig\Environment::VERSION,
     'rules' => $rules,
-    'directories' => array_values(array_filter(array_map(realpath(...), $directories), is_string(...))),
+    'directories' => array_values(array_filter(array_map($absolute, $directories), is_string(...))),
+    'entered' => array_values(array_unique(array_filter($entered, is_string(...)))),
     'files' => array_values(array_unique(array_filter($files, is_string(...)))),
 ], JSON_THROW_ON_ERROR);

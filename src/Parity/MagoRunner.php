@@ -74,13 +74,13 @@ final readonly class MagoRunner
      *
      * @return list<Finding>
      */
-    private function issues(string $subcommand, string $config, string $workspace, ?array $codes, array $options = []): array
+    private function issues(string $subcommand, string $config, string $workspace, ?array $codes, array $options = [], bool $resolveLinks = true): array
     {
         $command = [$this->binary, '--workspace', $workspace, '--config', $config, '--no-version-check', '--colors', 'never', $subcommand, '--reporting-format', 'json', ...$options];
         $findings = [];
-        foreach ($this->read($this->process->run($command, $workspace, [0, 1]), $codes) as $finding) {
+        foreach ($this->read($this->process->run($command, $workspace, [0, 1]), $codes, $resolveLinks) as $finding) {
             $file = str_starts_with($finding->file, '/') ? $finding->file : $workspace.'/'.$finding->file;
-            $findings[] = new Finding(realpath($file) ?: $file, $finding->line, $finding->check, $finding->message, $finding->endLine, $finding->reason);
+            $findings[] = new Finding($resolveLinks ? (realpath($file) ?: $file) : $file, $finding->line, $finding->check, $finding->message, $finding->endLine, $finding->reason);
         }
 
         return $findings;
@@ -97,11 +97,11 @@ final readonly class MagoRunner
     }
 
     /**
-     * @return list<Finding> the `mago twig:lint` issues, on absolute paths; `twig-syntax-error` and `twig-depth-limit` for the templates Mago cannot read
+     * @return list<Finding> the `mago twig:lint` issues, on absolute paths, a linked template under the link's; `twig-syntax-error` and `twig-depth-limit` for the templates Mago cannot read
      */
     public function twigIssues(string $config, string $workspace): array
     {
-        return $this->issues('twig:lint', $config, $workspace, null);
+        return $this->issues('twig:lint', $config, $workspace, null, resolveLinks: false);
     }
 
     /**
@@ -160,7 +160,7 @@ final readonly class MagoRunner
      *
      * @return list<Finding>
      */
-    private function read(string $output, ?array $codes = null): array
+    private function read(string $output, ?array $codes = null, bool $resolveLinks = true): array
     {
         /** @var array{issues: list<array{code: string, message: string, notes?: list<string>, annotations: list<array{kind: string, span: array{file_id: array{path: string}, start: array{line: int}, end: array{line: int}}}>}>} $report */
         $report = json_decode($output, true, flags: \JSON_THROW_ON_ERROR);
@@ -182,7 +182,7 @@ final readonly class MagoRunner
 
             $path = $primary['span']['file_id']['path'];
             $notes = $issue['notes'] ?? [];
-            $findings[] = new Finding(realpath($path) ?: $path, $primary['span']['start']['line'], $issue['code'], $issue['message'], $primary['span']['end']['line'], [] === $notes ? null : $notes[\count($notes) - 1]);
+            $findings[] = new Finding($resolveLinks ? (realpath($path) ?: $path) : $path, $primary['span']['start']['line'], $issue['code'], $issue['message'], $primary['span']['end']['line'], [] === $notes ? null : $notes[\count($notes) - 1]);
         }
 
         return $findings;

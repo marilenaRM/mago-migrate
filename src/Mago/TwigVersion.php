@@ -19,25 +19,35 @@ final class TwigVersion
     public static function lowest(string $directory): ?string
     {
         $composer = self::read($directory.'/composer.json');
-        if ('project' === ($composer['type'] ?? null)) {
-            foreach (['packages', 'packages-dev'] as $section) {
-                $packages = self::read($directory.'/composer.lock')[$section] ?? [];
-                foreach (\is_array($packages) ? $packages : [] as $package) {
-                    if (\is_array($package) && 'twig/twig' === ($package['name'] ?? null) && \is_string($package['version'] ?? null)) {
-                        return self::normalize($package['version']);
-                    }
-                }
-            }
+        $locked = self::locked($directory);
+        if (null !== $locked && 'project' === ($composer['type'] ?? null)) {
+            return $locked;
         }
 
         $constraint = \is_array($composer['require'] ?? null) ? ($composer['require']['twig/twig'] ?? null) : null;
         if (!\is_string($constraint) || 0 === preg_match_all('/\d+(?:\.\d+)*/', $constraint, $matches)) {
-            return null;
+            // Twig comes with another package, such as symfony/twig-bundle.
+            return $locked;
         }
         $versions = $matches[0];
         usort($versions, static fn (string $a, string $b): int => version_compare($a, $b));
 
         return self::normalize($versions[0]);
+    }
+
+    private static function locked(string $directory): ?string
+    {
+        $lock = self::read($directory.'/composer.lock');
+        foreach (['packages', 'packages-dev'] as $section) {
+            $packages = $lock[$section] ?? [];
+            foreach (\is_array($packages) ? $packages : [] as $package) {
+                if (\is_array($package) && 'twig/twig' === ($package['name'] ?? null) && \is_string($package['version'] ?? null)) {
+                    return self::normalize($package['version']);
+                }
+            }
+        }
+
+        return null;
     }
 
     public static function normalize(string $version): ?string

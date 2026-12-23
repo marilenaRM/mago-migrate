@@ -66,6 +66,9 @@ bin/mago-migrate twig-cs-fixer .twig-cs-fixer.dist.php --output=mago.toml --repo
 bin/mago-migrate parity twig-cs-fixer .twig-cs-fixer.dist.php --report=PARITY.md
 ```
 
+A configuration with another name, such as `tools/twig-cs-fixer.php`, is read from the current directory, as
+Twig-CS-Fixer does; name another one with `--workspace`.
+
 Translate a Deptrac configuration into `mago guard` restrictions and the Deptrac plugin, then compare
 them with Deptrac (Deptrac must be installed). Write the `mago.toml` next to the `deptrac.yaml`: its
 paths are relative to it.
@@ -636,14 +639,16 @@ Keep Twig-CS-Fixer for those, with only those rules.
 What the generated configuration sets beyond the rules:
 
 - `[twig.linter] version`, on which some of Mago's rules depend: the Twig version `composer.lock` holds for
-  a composer.json of type `project`, else the lowest one its `require` allows, else the one Twig-CS-Fixer runs with.
+  a composer.json of type `project`, else the lowest one its `require` allows, else the locked one, else the one
+  Twig-CS-Fixer runs with.
 - `level = "Error"` for each rule: Twig-CS-Fixer fails on what it reports, Mago's own level is often lower.
 - `print-width = 1000`: Mago then breaks no line for its length. It also joins a call or a condition
   written on several lines, but not a hash or an array. At Mago's default, 120, it breaks long tags without
   adding the trailing comma Twig-CS-Fixer asks for: on Kimai, 240 findings of
   `TrailingCommaMultiLineRule` instead of 33, from 31 before.
-- `excludes`, from the templates the finder leaves out. A finder may filter with any PHP code: a file it
-  leaves out alone is listed by its name.
+- `excludes`, from the templates the finder leaves out. A directory is excluded whole only when the finder
+  does not go into it, or when it is a link, which Mago follows and a finder does not. A finder may filter
+  with any PHP code: other files it leaves out are listed by their names.
 
 `source.paths` is shared with Mago's PHP commands: in a `mago.toml` that already has one, add the template
 directories to it.

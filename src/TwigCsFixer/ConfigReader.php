@@ -36,7 +36,7 @@ final readonly class ConfigReader
             throw new \RuntimeException("Twig-CS-Fixer's configuration could not be read:\n".$output);
         }
 
-        /** @var array{twig: string, rules: list<array{class: string, options: array<string, mixed>, runs: bool}>, directories: list<string>, files: list<string>} $config */
+        /** @var array{twig: string, rules: list<array{class: string, options: array<string, mixed>, runs: bool}>, directories: list<string>, entered: list<string>, files: list<string>} $config */
         $config = json_decode(substr($output, $start), true, flags: \JSON_THROW_ON_ERROR);
         sort($config['files']);
 
@@ -45,6 +45,7 @@ final readonly class ConfigReader
             $config['directories'],
             $config['files'],
             $config['twig'],
+            $config['entered'],
         );
     }
 

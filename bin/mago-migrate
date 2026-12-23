@@ -83,17 +83,17 @@ const USAGE = <<<'TXT'
           Run PHP_CodeSniffer and Mago: compare what the sniffs and the lint rules report, line by
           line, and what PHP_CodeSniffer reports before and after `mago fmt`, on a copy.
 
-      mago-migrate twig-cs-fixer <.twig-cs-fixer.dist.php> [--path=templates]... [--twig-cs-fixer=bin] [--output=mago.toml] [--report=MIGRATION.md]
+      mago-migrate twig-cs-fixer <.twig-cs-fixer.dist.php> [--path=templates]... [--workspace=dir] [--twig-cs-fixer=bin] [--output=mago.toml] [--report=MIGRATION.md]
           Translate a Twig-CS-Fixer configuration into `mago twig:fmt` settings and `mago twig:lint`
           rules. Twig-CS-Fixer reads the configuration and must be installed. For a project without
           one, name its directory: Twig-CS-Fixer's defaults are translated. The paths are the
-          finder's unless --path is given; they start, as Mago does, from the directory of the
-          --output or, without one, of the configuration.
+          finder's unless --path is given. The workspace, where Twig-CS-Fixer runs and relative paths
+          start, is the directory of a configuration with its default name, else the current one.
 
       mago-migrate parity twig-cs-fixer <.twig-cs-fixer.dist.php> [--path=templates]... [--workspace=dir] [--twig-cs-fixer=bin] [--mago=bin] [--report=PARITY.md]
           Run Twig-CS-Fixer and Mago: compare what the rules and the lint rules report, line by
           line, and what Twig-CS-Fixer reports before and after `mago twig:fmt`, on a copy. The
-          workspace is the directory of the configuration unless --workspace is given.
+          workspace is found as above unless --workspace is given.
 
       mago-migrate deptrac <deptrac.yaml> [--output=mago.toml] [--baseline=file] [--mago=bin] [--report=MIGRATION.md]
           Translate a Deptrac configuration into `mago guard` restrictions and the Deptrac
@@ -239,6 +239,26 @@ function executable(?string $path): ?string
     return realpath($path) ?: throw new InvalidArgumentException(sprintf('%s does not exist.', $path));
 }
 
+/**
+ * Where Twig-CS-Fixer runs, as the relative paths of a finder start there: it only finds a configuration
+ * with its default name in the current directory, another one is named from anywhere.
+ *
+ * @param string $source a configuration file or a project's directory, absolute
+ */
+function twigDirectory(string $source, ?string $workspace): string
+{
+    if (is_dir($source)) {
+        return $source;
+    }
+    $current = (string) getcwd();
+
+    return executable($workspace) ?? match (true) {
+        in_array(basename($source), ['.twig-cs-fixer.php', '.twig-cs-fixer.dist.php'], true) => dirname($source),
+        str_starts_with($source, $current.'/') => $current,
+        default => dirname($source),
+    };
+}
+
 function output(?string $file, string $content): void
 {
     if (null === $file) {
@@ -327,9 +347,10 @@ try {
             $source = executable($positional[1]) ?? throw new InvalidArgumentException('No Twig-CS-Fixer configuration given.');
             $file = is_file($source) ? $source : null;
             $output = option($options, 'output');
-            $workspace = null === $output ? (null === $file ? $source : dirname($file)) : (realpath(dirname($output)) ?: throw new InvalidArgumentException(sprintf('The directory of %s does not exist.', $output)));
-            $reader = new TwigCsFixerConfigReader(executable(option($options, 'twig-cs-fixer')) ?? binary($workspace, 'twig-cs-fixer'));
-            $migration = (new TwigCsFixerMigrator())->migrate($reader->read($file, $workspace, $paths), basename($source), $workspace);
+            $directory = twigDirectory($source, option($options, 'workspace'));
+            $workspace = null === $output ? $directory : (realpath(dirname($output)) ?: throw new InvalidArgumentException(sprintf('The directory of %s does not exist.', $output)));
+            $reader = new TwigCsFixerConfigReader(executable(option($options, 'twig-cs-fixer')) ?? binary($directory, 'twig-cs-fixer'));
+            $migration = (new TwigCsFixerMigrator())->migrate($reader->read($file, $directory, $paths), basename($source), $workspace, $directory);
             output($output, (new ConfigWriter())->write($migration));
             if (null !== $report = option($options, 'report')) {
                 output($report, (new MarkdownReport())->render($migration));
@@ -340,12 +361,13 @@ try {
         case 3 === count($positional) && ['parity', 'twig-cs-fixer'] === array_slice($positional, 0, 2):
             $source = executable($positional[2]) ?? throw new InvalidArgumentException('No Twig-CS-Fixer configuration given.');
             $file = is_file($source) ? $source : null;
-            $workspace = executable(option($options, 'workspace')) ?? (null === $file ? $source : dirname($file));
-            $twigCsFixer = executable(option($options, 'twig-cs-fixer')) ?? binary($workspace, 'twig-cs-fixer');
-            $config = (new TwigCsFixerConfigReader($twigCsFixer))->read($file, $workspace, $paths);
-            $migration = (new TwigCsFixerMigrator())->migrate($config, basename($source), $workspace);
+            $directory = twigDirectory($source, option($options, 'workspace'));
+            $workspace = executable(option($options, 'workspace')) ?? $directory;
+            $twigCsFixer = executable(option($options, 'twig-cs-fixer')) ?? binary($directory, 'twig-cs-fixer');
+            $config = (new TwigCsFixerConfigReader($twigCsFixer))->read($file, $directory, $paths);
+            $migration = (new TwigCsFixerMigrator())->migrate($config, basename($source), $workspace, $directory);
             $checker = new TwigCsFixerParityChecker(new TwigCsFixerRunner($twigCsFixer), executable(option($options, 'mago')) ?? binary($workspace, 'mago'));
-            output(option($options, 'report'), (new MarkdownReport())->render($migration, source: $checker->check($migration, $config, $file, $workspace)));
+            output(option($options, 'report'), (new MarkdownReport())->render($migration, source: $checker->check($migration, $config, $file, $workspace, $directory)));
 
             exit(0);
 
