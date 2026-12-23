@@ -35,16 +35,19 @@ final readonly class PsalmRunner
      */
     public static function read(string $output): array
     {
-        /** @var list<array{severity: string, type: string, message: string, file_path: string, line_from: int, line_to: int}> $issues */
+        /** @var list<array{severity: string, type: string, message: string, file_path: string, line_from: int, line_to: int, from: int, to: int}> $issues */
         $issues = json_decode($output, true, flags: \JSON_THROW_ON_ERROR);
 
         $findings = [];
         foreach ($issues as $issue) {
             if ('error' === $issue['severity']) {
-                $findings[] = new Finding(realpath($issue['file_path']) ?: $issue['file_path'], $issue['line_from'], $issue['type'], $issue['message'], $issue['line_to']);
+                // Psalm repeats an issue of a trait for each class using it: once per place in the code. A property
+                // no constructor sets is another problem in each class that inherits it.
+                $perClass = \in_array($issue['type'], ['MissingConstructor', 'PropertyNotSetInConstructor'], true) ? $issue['message'] : '';
+                $findings[implode("\0", [$issue['type'], $issue['file_path'], $issue['from'], $issue['to'], $perClass])] ??= new Finding(realpath($issue['file_path']) ?: $issue['file_path'], $issue['line_from'], $issue['type'], $issue['message'], $issue['line_to']);
             }
         }
 
-        return $findings;
+        return array_values($findings);
     }
 }

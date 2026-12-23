@@ -545,6 +545,8 @@ Limits:
   directory, the rest of that directory is listed as it is today: migrate again when it changes.
 - What a handler says of a class, method, function, property, constant or variable (`<referencedClass>`…)
   is listed, not translated, as are plugins, stubs, the baseline and the options Mago has no setting for.
+- Mago ranks many of these issues as warnings, or lower, and passes with them; Psalm fails. The
+  `minimum-fail-level = "Note"` of the generated configuration makes Mago fail on whatever it reports.
 - `info` counts as ignored, since it does not make Psalm fail. Mago does not read `@psalm-suppress`.
 
 On the project of `tests/Fixtures/psalm`, Mago reports what Psalm 7.48.2 fails on, line for line. That
@@ -555,29 +557,38 @@ checks the paths and the options on four issues, not the whole table.
 `parity psalm` runs Psalm without its baseline, Mago with the migrated configuration, and pairs what Psalm
 fails on with Mago's issues by file and line. One Mago issue may stand for several Psalm issues on its line. An
 issue Psalm reports on a declaration (`InvalidReturnType`, `MissingConstructor`…) is paired by the method or class
-both messages name.
+both messages name. What Psalm repeats for each class using a trait counts once.
 
 Kimai has no `psalm.xml`: its `src/` (1095 files) ran with a minimal one, Psalm 7.48.2 and Mago 1.67.0, on
 4 cores. "Mapped" issues have a Mago code in the table:
 
 | Configuration | Psalm errors | Matched | Psalm only (mapped / unmapped) | Mago only | Psalm | Mago |
 |---|---|---|---|---|---|---|
-| level 1, PHP 8.2, unused code | 7582 | 2611 | 3326 / 1645 | 1937 | 22.1 s | 1.2 s |
-| level 3, PHP 8.2 | 2498 | 680 | 1770 / 48 | 1313 | 19.6 s | 1.5 s |
-| level 3, PHP 8.3 | 2498 | 2073 | 377 / 48 | 1314 | | |
-| level 3, PHP 8.3, `loadLibraryPlugins="false"` | 2410 | 2186 | 216 / 8 | 1202 | | |
-| level 6, PHP 8.2 | 1674 | 45 | 1586 / 43 | 1009 | 20.8 s | 1.2 s |
+| level 1, PHP 8.2, unused code | 7515 | 2623 | 3282 / 1610 | 1925 | 22.1 s | 1.2 s |
+| level 3, PHP 8.2 | 2479 | 680 | 1751 / 48 | 1237 | 19.6 s | 1.5 s |
+| level 3, PHP 8.3 | 2479 | 2073 | 358 / 48 | 1238 | | |
+| level 3, PHP 8.3, `loadLibraryPlugins="false"` | 2391 | 2186 | 197 / 8 | 1126 | | |
+| level 6, PHP 8.2 | 1674 | 45 | 1586 / 43 | 933 | 20.8 s | 1.2 s |
 
 One run each. 1393 of the errors at every level are `MissingOverrideAttribute`: all matched at PHP 8.3, none at 8.2.
 
 - **Close at level 3** (matched / Psalm only): `PossiblyNullReference` 187/1, `PossiblyNullArrayOffset` 87/0,
   `NullableReturnStatement` 25/0, `LessSpecificReturnStatement` 24/0, `PossiblyInvalidClone` 19/0,
   `UndefinedInterfaceMethod` 18/0.
-- **Not close**: `ArgumentTypeCoercion` 3/43 (`string` for a `non-empty-string` parameter of PHP or a library),
-  `InvalidOperand` 6/31, `InvalidArgument` 5/22, `PossiblyNullArgument` 106/45, `TypeDoesNotContainType` 3/14.
-  At level 1: `MixedMethodCall` 155/691, `DeprecatedClass` 201/260, `UnusedProperty` 0/242.
+- **Not close, and why** (matched / Psalm only). No Mago setting closes these:
+  - `ArgumentTypeCoercion` 3/43: Psalm wants a `non-empty-string` for `DateTimeZone` and others where Mago's
+    PHP definitions say `string`.
+  - `PossiblyNullArgument` 106/30: `sprintf` takes `null` for Mago, and Symfony's `getOption()` returns `mixed`.
+  - `InvalidOperand` 6/30: Psalm refuses to mix `int` and `float` (`strictBinaryOperands`, on by default). Mago's
+    `strict-arithmetic` is something else: on Kimai it adds 131 issues and matches none of these.
+  - `UnusedProperty` 0/242, `UnusedMethod` 0/7, at level 1: to Psalm, a property only read by a method nobody calls
+    is unused; Mago counts any use.
+  - `MixedMethodCall` 155/691, at level 1: Psalm reports every call of a chain that starts on `mixed`.
+  - `DeprecatedClass` 201/260, at level 1: Mago does not look at the class of an attribute, only at its arguments.
+    `DeprecatedConstant`, `DeprecatedMethod`: nor at deprecated code using deprecated code.
 - **Library plugins**: `MissingTemplateParam` (108) and `InvalidTemplateParam` (44) come from the generics their stubs
-  give Symfony and Doctrine; `QueryBuilderSetParameter` (39) is an issue of the Symfony plugin.
+  give Symfony and Doctrine, as do most of the 22 `InvalidArgument` left; `QueryBuilderSetParameter` (39) is an
+  issue of the Symfony plugin.
 - **Mago only**: `non-existent-method` 671, nearly all Symfony's `TreeBuilder` chains in
   `DependencyInjection/Configuration.php`, and `possible-method-access-on-null` 234, as with PHPStan above.
 

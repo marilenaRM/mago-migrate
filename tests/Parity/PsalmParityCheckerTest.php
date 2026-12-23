@@ -41,22 +41,37 @@ final class PsalmParityCheckerTest extends TestCase
             new Finding('/a.php', 5, 'InvalidReturnType', "The declared return type 'int' for App\\A::first is incorrect, got 'string'"),
             new Finding('/a.php', 7, 'InvalidReturnStatement', "The inferred type 'string' does not match the declared return type 'int' for App\\A::first"),
             new Finding('/a.php', 15, 'InvalidReturnType', "The declared return type 'int' for App\\A::second is incorrect, got 'string'"),
-            new Finding('/b.php', 5, 'InvalidReturnType', "The declared return type 'int' for App\\A::first is incorrect, got 'string'"),
             new Finding('/b.php', 9, 'MissingConstructor', 'App\\B has an uninitialized property App\\B::$c, but no constructor'),
+            new Finding('/b.php', 9, 'MissingConstructor', 'App\Child has an uninitialized property App\B::$c, but no constructor'),
         ], [
             new Finding('/a.php', 7, 'invalid-return-statement', 'Invalid return type for function `App\A::first`: expected `int`, but found `string`.'),
             new Finding('/b.php', 3, 'missing-constructor', 'Class `App\B` has typed properties without default values but no constructor to initialize them.'),
+            // Reported in the file of the class that inherits the property.
+            new Finding('/child.php', 3, 'missing-constructor', 'Class `App\Child` has typed properties without default values but no constructor to initialize them.'),
         ]);
 
-        self::assertSame([['InvalidReturnStatement', 1, 0, 0], ['InvalidReturnType', 1, 2, 0], ['MissingConstructor', 1, 0, 0]], self::counts($comparisons));
+        self::assertSame([['InvalidReturnStatement', 1, 0, 0], ['InvalidReturnType', 1, 1, 0], ['MissingConstructor', 2, 0, 0]], self::counts($comparisons));
     }
 
     public function testOnlyTheErrorsOfPsalmAreRead(): void
     {
-        $issue = ['type' => 'UndefinedClass', 'message' => 'No such class.', 'file_path' => '/gone/a.php', 'line_from' => 3, 'line_to' => 4];
+        $issue = ['type' => 'UndefinedClass', 'message' => 'No such class.', 'file_path' => '/gone/a.php', 'line_from' => 3, 'line_to' => 4, 'from' => 30, 'to' => 40];
         $findings = PsalmRunner::read((string) json_encode([['severity' => 'error'] + $issue, ['severity' => 'info'] + $issue]));
 
         self::assertEquals([new Finding('/gone/a.php', 3, 'UndefinedClass', 'No such class.', 4)], $findings);
+    }
+
+    public function testAnIssueOfATraitIsReadOnceButNotAPropertyEachClassInherits(): void
+    {
+        $issue = ['severity' => 'error', 'file_path' => '/gone/a.php', 'line_from' => 3, 'line_to' => 3, 'from' => 30, 'to' => 40];
+        $findings = PsalmRunner::read((string) json_encode([
+            ['type' => 'PossiblyNullArgument', 'message' => 'Argument 1 of A::set.'] + $issue,
+            ['type' => 'PossiblyNullArgument', 'message' => 'Argument 1 of B::set.'] + $issue,
+            ['type' => 'MissingConstructor', 'message' => 'A has an uninitialized property.'] + $issue,
+            ['type' => 'MissingConstructor', 'message' => 'B has an uninitialized property.'] + $issue,
+        ]));
+
+        self::assertSame(['PossiblyNullArgument', 'MissingConstructor', 'MissingConstructor'], array_map(static fn (Finding $finding): string => $finding->check, $findings));
     }
 
     /**

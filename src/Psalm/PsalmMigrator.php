@@ -47,6 +47,15 @@ final class PsalmMigrator
     ];
 
     /**
+     * What Mago says of a `mixed` value under a code that is not a mixed-* one, as regular expressions.
+     * Psalm has no error there when it leaves its Mixed* issues out.
+     */
+    private const array MIXED_PATTERNS = [
+        'invalid-iterator' => 'resolved to type `(mixed|nonnull)`',
+        'invalid-type-cast' => '^Casting `mixed`',
+    ];
+
+    /**
      * @param string       $source    the configuration's file name
      * @param string       $workspace absolute: the directory of the mago.toml
      * @param list<string> $includes  relative to the workspace
@@ -112,6 +121,12 @@ final class PsalmMigrator
             }
         }
 
+        if ([] !== $magoCodes && !$config->showsMixedIssues()) {
+            foreach (array_intersect_key(self::MIXED_PATTERNS, $users) as $code => $pattern) {
+                $ignore[] = ['code' => $code, 'pattern' => $pattern];
+            }
+        }
+
         $overrides = [] !== array_filter($translations, static fn (Translation $translation): bool => 'MissingOverrideAttribute' === $translation->sourceRule);
         $php = $config->phpVersion ?? PhpVersion::lowest($config->directory.'/composer.json');
 
@@ -125,6 +140,8 @@ final class PsalmMigrator
             phpVersion: null !== $php && 1 === preg_match('/^\d+\.\d+/', $php, $matches) ? $matches[0] : null,
             differences: $this->differences($unused, $shared, $listed, $overrides && null !== $php && version_compare($php, '8.3', '<')),
             analyzerIgnore: $ignore,
+            // Mago ranks many of these issues below an error; Psalm fails on all of them, and the rest is ignored.
+            analyzerFailLevel: [] === $magoCodes ? null : 'Note',
         );
     }
 

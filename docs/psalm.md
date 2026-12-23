@@ -69,9 +69,10 @@ errors are PHP compile errors, which Mago reports as `semantics`.
    `invalid-return-statement` for `LessSpecificReturnStatement`…): `IssueMapping::OTHER_CODES` lists them, and the
    migration keeps on those that belong to no other issue. The widest gaps left with a code in the table are
    `ArgumentTypeCoercion`, `InvalidOperand`, `InvalidArgument`, `MixedMethodCall` and `UnusedProperty`.
-4. **The partial issues whose Mago code exists but stays silent on the example** (`MissingConstructor`,
-   `PropertyNotSetInConstructor`, `UninitializedProperty`, `UnusedMethodCall`, `MixedArrayOffset`,
-   `InvalidDocblock`, `DeprecatedInterface`): find whether a setting is missing or the check misses the case.
+4. **The partial issues whose Mago code exists but stays silent on the example.** On Kimai, `MixedArrayOffset`,
+   `PropertyNotSetInConstructor` and `MissingConstructor` do match: only the example is missed. `UnusedMethodCall`,
+   `DeprecatedInterface` and `InvalidDocblock` do not (0 of 6, 4 and 1), with the settings the migration turns on: the checks miss
+   the case. `UninitializedProperty` did not come up.
 5. **The gaps, cheapest first:**
    - `@internal` and the security heuristics need the AST and the types only: they fit an analyzer
      plugin, like the PHPMD extension.
@@ -230,7 +231,7 @@ Codes prefixed with "linter" come from `mago lint`; the others from `mago analyz
 | `MissingClassConstType` | equivalent | `missing-constant-type` |  |
 | `MissingClosureParamType` | equivalent | `missing-parameter-type` | needs `check-closure-missing-type-hints = true` |
 | `MissingClosureReturnType` | equivalent | `missing-return-type` | needs `check-closure-missing-type-hints = true` |
-| `MissingConstructor` | partial | `missing-constructor` | the code exists; the sample is not reported |
+| `MissingConstructor` | partial | `missing-constructor` | the code exists; the sample is not reported, real code is |
 | `MissingDependency` | equivalent | `non-existent-class-like` |  |
 | `MissingDocblockType` | equivalent | `invalid-docblock` |  |
 | `MissingExtensionRequirement` | none | — | PHP extension requirements |
@@ -248,7 +249,7 @@ Codes prefixed with "linter" come from `mago lint`; the others from `mago analyz
 | `MixedArgumentTypeCoercion` | equivalent | `less-specific-nested-argument-type` |  |
 | `MixedArrayAccess` | equivalent | `mixed-array-access` |  |
 | `MixedArrayAssignment` | equivalent | `mixed-array-assignment` |  |
-| `MixedArrayOffset` | partial | `mixed-array-index` | the code exists; the sample is not reported |
+| `MixedArrayOffset` | partial | `mixed-array-index` | the code exists; the sample is not reported, real code is |
 | `MixedArrayTypeCoercion` | none | — |  |
 | `MixedAssignment` | equivalent | `mixed-assignment` |  |
 | `MixedClone` | equivalent | `mixed-clone` |  |
@@ -335,7 +336,7 @@ Codes prefixed with "linter" come from `mago lint`; the others from `mago analyz
 | `PossiblyUnusedProperty` | none | — | unused code |
 | `PossiblyUnusedReturnValue` | none | — | unused code |
 | `PrivateFinalMethod` | none | — |  |
-| `PropertyNotSetInConstructor` | partial | `uninitialized-property` | the code exists; the sample is not reported |
+| `PropertyNotSetInConstructor` | partial | `uninitialized-property` | the code exists; the sample is not reported, real code is |
 | `PropertyTypeCoercion` | equivalent | `property-type-coercion` |  |
 | `RawObjectIteration` | equivalent | `non-iterable-object-iteration` |  |
 | `RedundantCast` | equivalent | `redundant-cast` |  |

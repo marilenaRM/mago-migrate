@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MagoMigrate\Tests\Psalm;
 
+use MagoMigrate\Mago\ConfigWriter;
 use MagoMigrate\Mapping\Migration;
 use MagoMigrate\Mapping\Translation;
 use MagoMigrate\Psalm\Config;
@@ -14,7 +15,7 @@ use PHPUnit\Framework\TestCase;
 
 final class PsalmMigratorTest extends TestCase
 {
-    private const array MAGO_CODES = ['non-existent-class', 'non-existent-function', 'mixed-argument', 'invalid-callable', 'possibly-null-argument', 'invalid-argument', 'less-specific-argument', 'never-return', 'implicit-to-string-cast', 'mixed-array-assignment'];
+    private const array MAGO_CODES = ['non-existent-class', 'non-existent-function', 'mixed-argument', 'invalid-callable', 'possibly-null-argument', 'invalid-argument', 'less-specific-argument', 'never-return', 'implicit-to-string-cast', 'mixed-array-assignment', 'invalid-iterator'];
 
     private string $directory;
 
@@ -118,6 +119,23 @@ final class PsalmMigratorTest extends TestCase
         self::assertNotContains('implicit-to-string-cast', $migration->analyzerIgnore);
         self::assertContains('mixed-array-assignment', $migration->analyzerIgnore);
         self::assertContains('implicit-to-string-cast', $this->migrate('errorLevel="5"')->analyzerIgnore);
+    }
+
+    /** Mago exits 0 on warnings, and Psalm fails on every issue left on. */
+    public function testMagoFailsOnWhateverItReports(): void
+    {
+        $migration = $this->migrate('');
+
+        self::assertSame('Note', $migration->analyzerFailLevel);
+        self::assertStringContainsString("\n[analyzer]\nminimum-fail-level = \"Note\"\n", (new ConfigWriter())->write($migration));
+    }
+
+    public function testIssuesAboutMixedAreIgnoredWithTheMixedIssues(): void
+    {
+        $entry = ['code' => 'invalid-iterator', 'pattern' => 'resolved to type `(mixed|nonnull)`'];
+
+        self::assertContains($entry, $this->migrate('errorLevel="3"')->analyzerIgnore);
+        self::assertNotContains($entry, $this->migrate('errorLevel="1"')->analyzerIgnore);
     }
 
     public function testThePluginsPsalmEnablesForTheLibrariesAreListed(): void

@@ -26,6 +26,7 @@ final readonly class Migration
      * @param string|null       $guardBaseline the `mago guard` baseline file, relative to the workspace
      * @param list<array{namespace: string, permit: list<string|array{path: string, kinds: list<string>}>, reason: string}> $perimeterDefaults `[[guard.perimeter.rules]]` no translation asks for: perimeter rules deny what they do not permit, so every other namespace is given one that permits all
      * @param list<string|array<string, string|list<string>>> $analyzerIgnore `[analyzer] ignore` entries: a code, or a code, a pattern and paths
+     * @param string|null       $analyzerFailLevel `[analyzer] minimum-fail-level`: null for Mago's, which passes with warnings
      */
     public function __construct(
         public string $source,
@@ -41,6 +42,7 @@ final readonly class Migration
         public ?string $guardBaseline = null,
         public array $perimeterDefaults = [],
         public array $analyzerIgnore = [],
+        public ?string $analyzerFailLevel = null,
     ) {
     }
 
@@ -93,7 +95,7 @@ final readonly class Migration
      */
     public function withPaths(array $paths): self
     {
-        return new self($this->source, $this->translations, $this->unsupported, $this->excludes, $paths, $this->includes, $this->extensionHosts, $this->formatterDefaults, $this->phpVersion, $this->differences, $this->guardBaseline, $this->perimeterDefaults, $this->analyzerIgnore);
+        return new self($this->source, $this->translations, $this->unsupported, $this->excludes, $paths, $this->includes, $this->extensionHosts, $this->formatterDefaults, $this->phpVersion, $this->differences, $this->guardBaseline, $this->perimeterDefaults, $this->analyzerIgnore, $this->analyzerFailLevel);
     }
 
     /**
@@ -103,7 +105,7 @@ final readonly class Migration
      */
     public function withGuardBaseline(?string $file, array $unsupported, array $differences): self
     {
-        return new self($this->source, $this->translations, $unsupported, $this->excludes, $this->paths, $this->includes, $this->extensionHosts, $this->formatterDefaults, $this->phpVersion, [...$this->differences, ...$differences], $file ?? $this->guardBaseline, $this->perimeterDefaults, $this->analyzerIgnore);
+        return new self($this->source, $this->translations, $unsupported, $this->excludes, $this->paths, $this->includes, $this->extensionHosts, $this->formatterDefaults, $this->phpVersion, [...$this->differences, ...$differences], $file ?? $this->guardBaseline, $this->perimeterDefaults, $this->analyzerIgnore, $this->analyzerFailLevel);
     }
 
     /**
@@ -111,7 +113,7 @@ final readonly class Migration
      */
     public function withExtensionHosts(array $extensionHosts): self
     {
-        return new self($this->source, $this->translations, $this->unsupported, $this->excludes, $this->paths, $this->includes, $extensionHosts, $this->formatterDefaults, $this->phpVersion, $this->differences, $this->guardBaseline, $this->perimeterDefaults, $this->analyzerIgnore);
+        return new self($this->source, $this->translations, $this->unsupported, $this->excludes, $this->paths, $this->includes, $extensionHosts, $this->formatterDefaults, $this->phpVersion, $this->differences, $this->guardBaseline, $this->perimeterDefaults, $this->analyzerIgnore, $this->analyzerFailLevel);
     }
 
     /**
