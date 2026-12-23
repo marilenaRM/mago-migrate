@@ -1463,12 +1463,12 @@
             "source": {
                 "type": "git",
                 "url": "https://github.com/marilenaRM/mago-phpstan-bridge.git",
-                "reference": "25aeba6145d93fd06dc7591edaa7d0efdfee0e8f"
+                "reference": "46881c900dc14da593e702dafda355bc1722305d"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/marilenaRM/mago-phpstan-bridge/zipball/25aeba6145d93fd06dc7591edaa7d0efdfee0e8f",
-                "reference": "25aeba6145d93fd06dc7591edaa7d0efdfee0e8f",
+                "url": "https://api.github.com/repos/marilenaRM/mago-phpstan-bridge/zipball/46881c900dc14da593e702dafda355bc1722305d",
+                "reference": "46881c900dc14da593e702dafda355bc1722305d",
                 "shasum": ""
             },
             "require": {
@@ -1512,7 +1512,7 @@
                 "source": "https://github.com/marilenaRM/mago-phpstan-bridge/tree/main",
                 "issues": "https://github.com/marilenaRM/mago-phpstan-bridge/issues"
             },
-            "time": "2026-12-23T10:31:06+00:00"
+            "time": "2026-12-23T11:21:11+00:00"
         },
         {
             "name": "nikic/php-parser",
