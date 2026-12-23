@@ -15,12 +15,11 @@ use MagoMigrate\Parity\PhpstanRunner;
 use MagoMigrate\Phpstan\BridgeListing;
 use MagoMigrate\Phpstan\Parameters;
 use MagoMigrate\Phpstan\PhpstanMigrator;
-use MagoMigrate\Phpstan\SymfonyExtension;
 use PHPUnit\Framework\TestCase;
 
 final class SymfonyExtensionTest extends TestCase
 {
-    private const string WORKER = 'vendor/'.SymfonyExtension::WORKER;
+    private const string WORKER = 'vendor/friendsofmago/mago-symfony/resources/worker.php';
 
     public function testRunsMagoSymfonyWithTheContainerPhpstanReads(): void
     {
@@ -82,12 +81,11 @@ final class SymfonyExtensionTest extends TestCase
 
     public function testListsTheOtherExtensionsAsNotMigrated(): void
     {
-        $parameters = Parameters::fromArray(['level' => 6, 'doctrine' => [], 'phpunit' => [], 'strictRulesInstalled' => true]);
+        $parameters = Parameters::fromArray(['level' => 6, 'doctrine' => [], 'strictRulesInstalled' => true]);
         $unsupported = implode("\n", $this->migrate($parameters, null)->unsupported);
 
         self::assertFalse($parameters->symfony);
         self::assertStringContainsString('`phpstan/phpstan-doctrine`', $unsupported);
-        self::assertStringContainsString('`phpstan/phpstan-phpunit`', $unsupported);
         self::assertStringContainsString('`phpstan/phpstan-strict-rules`', $unsupported);
         self::assertStringNotContainsString('deprecation-rules', $unsupported);
     }
@@ -103,7 +101,7 @@ final class SymfonyExtensionTest extends TestCase
         $parameters = Parameters::read($phpstan, $config, $workspace);
         self::assertSame($workspace.'/container.xml', $parameters->symfonyContainerXmlPath);
 
-        $migration = (new PhpstanMigrator())->migrate($parameters, null, $workspace, null, $config, includes: [$root.'/vendor/symfony', $root.'/vendor/psr'], workingDirectory: $workspace, magoCodes: $mago->analyzerCodes(), symfonyWorker: $root.'/'.self::WORKER);
+        $migration = (new PhpstanMigrator())->migrate($parameters, null, $workspace, null, $config, includes: [$root.'/vendor/symfony', $root.'/vendor/psr'], workingDirectory: $workspace, magoCodes: $mago->analyzerCodes(), counterparts: ['symfony' => $root.'/'.self::WORKER]);
         $comparisons = (new PhpstanLevelParityChecker(new PhpstanRunner($phpstan), $mago))->check($migration, $parameters, $config, $workspace);
 
         $actual = [];
@@ -143,7 +141,7 @@ final class SymfonyExtensionTest extends TestCase
 
     private function migrate(Parameters $parameters, ?string $worker, ?BridgeListing $listing = null): Migration
     {
-        return (new PhpstanMigrator())->migrate($parameters, $listing, '/project', null, 'phpstan.neon', symfonyWorker: $worker);
+        return (new PhpstanMigrator())->migrate($parameters, $listing, '/project', null, 'phpstan.neon', counterparts: null === $worker ? [] : ['symfony' => $worker]);
     }
 
     /**

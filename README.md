@@ -260,7 +260,7 @@ The generated `[analyzer]`:
   PHPStan still autoloads their classes; patterns stay excludes.
 
 Not translated: `@phpstan-ignore` comments (write `@mago-expect analysis:<code>`),
-reportUnmatchedIgnoredErrors, and the `phpstan/*` extensions other than phpstan-symfony (below): the
+reportUnmatchedIgnoredErrors, and the `phpstan/*` extensions other than phpstan-symfony and phpstan-phpunit (below): the
 report lists those the configuration includes.
 
 The parity run starts PHPStan with the project's configuration and `mago analyze` with the migrated
@@ -312,6 +312,48 @@ On Kimai's `src/` at level 9, PHPStan with phpstan-symfony and without ignoreErr
 
 The gain is in the types: the `TreeBuilder` chains no longer raise an issue, and
 `possible-method-access-on-null` goes from 323 to 95. Neither tool found anything for the six rules there.
+
+### phpstan-phpunit through mago-phpunit
+
+[friendsofmago/mago-phpunit](https://github.com/FriendsOfMago/mago-phpunit) does the same for
+phpstan-phpunit, on PHPUnit 10.5 to 13: the types of mocks and assertions, and a counterpart to each of
+its sixteen rules. `phpstan` writes it as an extension host when the project has it, and recommends it
+otherwise:
+
+```bash
+composer require --dev friendsofmago/mago-phpunit
+```
+
+Four of the rules (`assertSame(true, …)`, `assertSame(null, …)`, `assertEquals()`, `assertEmpty()`)
+are `mago lint` rules there: run `mago lint` along with `mago analyze`. What mago-phpunit checks and
+PHPStan does not is turned off, as for a level; so are the rules your configuration does not run.
+Leave `"phpunit"` out of `[linter] integrations`, or Mago reports the same code twice.
+
+When PHPStan's `paths` hold the tests only, add the code they test, which PHPStan autoloads:
+`--include=vendor --include=src`.
+
+Two rules are equivalent, the others approximate; `tests/Fixtures/phpstan-phpunit` shows the
+differences, and the report tells each. The main ones:
+
+- Annotations (`@covers`, `@dataProvider`): Mago checks them on PHPUnit 10 and 11 only, as PHPUnit 12
+  ignores them.
+- The lint rules look at test methods only, and at literals rather than types.
+- Mago reports a data provider that is not static; PHPStan does with phpstan-deprecation-rules only.
+
+On Kimai's `tests/` at level 9 (PHPUnit 11), PHPStan with phpstan-symfony and phpstan-phpunit and
+without ignoreErrors, Mago with mago-symfony:
+
+| Mago | Matched | PHPStan only | Mago only |
+|---|---|---|---|
+| without mago-phpunit | 716 | 580 | 1462 |
+| with mago-phpunit | 955 | 341 | 1448 |
+
+The gain is the assertions that always pass, 296 of 339 found. In return, 57 `string|false` values,
+nearly all given to `assertStringContainsString()` and its like, are no longer reported: mago-phpunit
+takes the assertion to check them. The six mocked methods only PHPStan finds undefined are on
+`Laminas\Ldap\Ldap`, where Mago reports the calls to `expects()` instead. mago-symfony reports 72
+private services fetched in the tests, which PHPStan allows in a `KernelTestCase`: ignore
+`symfony/private-service-access` in `tests/`.
 
 ### What the parity run found on Kimai
 

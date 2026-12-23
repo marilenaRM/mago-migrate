@@ -65,7 +65,18 @@ final readonly class MagoRunner
      */
     public function analyzeIssues(string $config, string $workspace, ?array $codes, array $options = []): array
     {
-        $command = [$this->binary, '--workspace', $workspace, '--config', $config, '--no-version-check', '--colors', 'never', 'analyze', '--reporting-format', 'json', ...$options];
+        return $this->issues('analyze', $config, $workspace, $codes, $options);
+    }
+
+    /**
+     * @param list<string>|null $codes
+     * @param list<string>      $options
+     *
+     * @return list<Finding>
+     */
+    private function issues(string $subcommand, string $config, string $workspace, ?array $codes, array $options = []): array
+    {
+        $command = [$this->binary, '--workspace', $workspace, '--config', $config, '--no-version-check', '--colors', 'never', $subcommand, '--reporting-format', 'json', ...$options];
         $findings = [];
         foreach ($this->read($this->process->run($command, $workspace, [0, 1]), $codes) as $finding) {
             $file = str_starts_with($finding->file, '/') ? $finding->file : $workspace.'/'.$finding->file;
@@ -73,6 +84,16 @@ final readonly class MagoRunner
         }
 
         return $findings;
+    }
+
+    /**
+     * @param list<string> $rules
+     *
+     * @return list<Finding> the `mago lint` issues of those rules as Mago reports them, on absolute paths
+     */
+    public function lintIssues(string $config, string $workspace, array $rules): array
+    {
+        return $this->issues('lint', $config, $workspace, $rules);
     }
 
     /**

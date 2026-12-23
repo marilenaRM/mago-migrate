@@ -1,0 +1,18 @@
+includes:
+    - ../../../vendor/phpstan/phpstan-phpunit/extension.neon
+    - ../../../vendor/phpstan/phpstan-phpunit/rules.neon
+
+parameters:
+    level: 5
+    phpVersion:
+        min: 80300
+        max: 80500
+    paths:
+        - src
+    checkFunctionNameCase: true
+    phpunit:
+        assertEqualsIsDiscouraged: true
+        assertEmptyIsDiscouraged: true
+        dataProviderData: true
+        classAttributeRequiresPhpVersion: true
+        emptyDataProvider: true

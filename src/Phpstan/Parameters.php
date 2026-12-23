@@ -23,6 +23,7 @@ final readonly class Parameters
      * @param bool                                                                                                                   $symfony      whether phpstan/phpstan-symfony is included
      * @param string|null                                                                                                            $symfonyContainerXmlPath the compiled container phpstan-symfony reads, absolute
      * @param list<string>                                                                                                           $otherExtensions the other phpstan/* extensions included, by package name
+     * @param array<string, bool>|null                                                                                               $phpunit      phpstan-phpunit's parameters, one per rule; null when it is not included
      */
     public function __construct(
         public ?int $level,
@@ -35,6 +36,8 @@ final readonly class Parameters
         public bool $symfony = false,
         public ?string $symfonyContainerXmlPath = null,
         public array $otherExtensions = [],
+        public ?array $phpunit = null,
+        public bool $checkFunctionNameCase = false,
     ) {
     }
 
@@ -91,11 +94,31 @@ final readonly class Parameters
             $symfony['containerXmlPath'] ?? null,
             array_keys(array_filter([
                 'phpstan/phpstan-doctrine' => isset($parameters['doctrine']),
-                'phpstan/phpstan-phpunit' => isset($parameters['phpunit']),
                 'phpstan/phpstan-strict-rules' => true === ($parameters['strictRulesInstalled'] ?? false),
                 'phpstan/phpstan-deprecation-rules' => true === ($parameters['deprecationRulesInstalled'] ?? false),
             ])),
+            self::phpunit($parameters['phpunit'] ?? null),
+            true === ($parameters['checkFunctionNameCase'] ?? false),
         );
+    }
+
+    /**
+     * A parameter is a boolean, or a list of them that must all be true.
+     *
+     * @return array<string, bool>|null
+     */
+    private static function phpunit(mixed $parameters): ?array
+    {
+        if (!\is_array($parameters)) {
+            return null;
+        }
+
+        $flags = [];
+        foreach ($parameters as $name => $value) {
+            $flags[(string) $name] = \is_array($value) ? !\in_array(false, $value, true) : true === $value;
+        }
+
+        return $flags;
     }
 
     /**

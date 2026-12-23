@@ -41,10 +41,11 @@ final class ConfigWriter
             }
         }
 
-        if ([] !== $lintRules) {
+        if ([] !== $lintRules || [] !== $migration->lintDefaults) {
             $toml .= "\n[linter.rules]\n";
-            foreach ($lintRules as $rule => $options) {
-                $toml .= $rule.' = '.$this->inlineTable($options)."\n";
+            foreach ($lintRules + $migration->lintDefaults as $rule => $options) {
+                // An extension's rule has a slash in its name.
+                $toml .= (str_contains($rule, '/') ? $this->string($rule) : $rule).' = '.$this->inlineTable($options)."\n";
             }
         }
 
