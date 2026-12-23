@@ -71,8 +71,8 @@ final class PsalmMigrator
                 continue;
             }
             $silenced = $this->silenced($config, $levels, [$issue]);
-            $code = IssueMapping::code($issue);
-            if (null !== $code) {
+            $codes = IssueMapping::keptCodes($issue);
+            foreach ($codes as $code) {
                 $silencedIssues[$code][$issue] = $silenced;
             }
             if ($silenced->everywhere) {
@@ -86,13 +86,13 @@ final class PsalmMigrator
                 $translation = $this->withExceptions($translation, $config);
             }
             $translations[] = $translation;
-            if (null !== $code) {
+            foreach ($codes as $code) {
                 $users[$code][] = $issue;
             }
         }
 
         $ignore = [] === $magoCodes ? [] : array_values(array_diff(
-            array_unique([...$magoCodes, ...array_filter(array_map(IssueMapping::code(...), IssueMapping::issues()))]),
+            array_unique([...$magoCodes, ...array_merge(...array_map(IssueMapping::keptCodes(...), IssueMapping::issues()))]),
             array_keys($users),
             IssueMapping::COMPILE_ERRORS,
         ));
@@ -112,6 +112,7 @@ final class PsalmMigrator
             }
         }
 
+        $overrides = [] !== array_filter($translations, static fn (Translation $translation): bool => 'MissingOverrideAttribute' === $translation->sourceRule);
         $php = $config->phpVersion ?? PhpVersion::lowest($config->directory.'/composer.json');
 
         return new Migration(
@@ -122,7 +123,7 @@ final class PsalmMigrator
             // Psalm still reads the types of what it leaves out, as Mago does with includes.
             includes: array_values(array_unique([...$includes, ...$this->relative(array_filter([...$config->ignoredPaths, ...$config->extraPaths], file_exists(...)), $workspace)])),
             phpVersion: null !== $php && 1 === preg_match('/^\d+\.\d+/', $php, $matches) ? $matches[0] : null,
-            differences: $this->differences($unused, $shared, $listed),
+            differences: $this->differences($unused, $shared, $listed, $overrides && null !== $php && version_compare($php, '8.3', '<')),
             analyzerIgnore: $ignore,
         );
     }
@@ -162,7 +163,7 @@ final class PsalmMigrator
      *
      * @return list<string>
      */
-    private function differences(int $unused, array $shared, bool $listed): array
+    private function differences(int $unused, array $shared, bool $listed, bool $overrides): array
     {
         $differences = ['The table of Psalm issues was measured on the examples of Psalm\'s documentation, not on real code: Mago covers the case, it may still disagree with Psalm on your code.'];
         if (0 !== $unused) {
@@ -170,6 +171,9 @@ final class PsalmMigrator
         }
         $differences[] = 'What Psalm shows as `info` is ignored: it does not make Psalm fail.';
         $differences[] = 'Mago does not read `@psalm-suppress` comments: write `@mago-expect analysis:<code>` instead, or record what Mago reports in a baseline, `mago analyze --generate-baseline`.';
+        if ($overrides) {
+            $differences[] = 'Mago asks for `#[Override]` from PHP 8.3 only, the version that brought it; Psalm also does below.';
+        }
         if ($listed) {
             $differences[] = 'An issue suppressed in a directory and reported again below it: Mago cannot make an exception to an ignored path, so the rest of the directory is listed as it is today. A file or directory added there later is not ignored: migrate again.';
         }
@@ -188,6 +192,10 @@ final class PsalmMigrator
         $unsupported = [];
         if ([] !== $config->plugins) {
             $unsupported[] = 'Plugins: '.self::names($config->plugins).'. Mago does not run Psalm\'s plugins.';
+        }
+        $libraryPlugins = $config->option('loadLibraryPlugins', true) ? self::libraryPlugins($config->directory.'/composer.json') : [];
+        if ([] !== $libraryPlugins) {
+            $unsupported[] = 'Plugins Psalm 7.48 enables on its own for the libraries of the composer.json (`loadLibraryPlugins`): '.self::names($libraryPlugins).'. Mago does not run them: it knows less of these libraries\' types.';
         }
         foreach ($config->handlers as $issue => $handler) {
             if (!IssueMapping::knows($issue)) {
@@ -214,6 +222,31 @@ final class PsalmMigrator
         }
 
         return $unsupported;
+    }
+
+    /**
+     * As Psalm's Config::getFirstPartyPluginClass().
+     *
+     * @return list<string> plugin classes
+     */
+    private static function libraryPlugins(string $composerJson): array
+    {
+        $composer = is_file($composerJson) ? json_decode((string) file_get_contents($composerJson), true) : null;
+        $plugins = [];
+        foreach (['require', 'require-dev'] as $section) {
+            foreach (array_keys(\is_array($composer) && \is_array($composer[$section] ?? null) ? $composer[$section] : []) as $package) {
+                $plugins[] = match (true) {
+                    str_starts_with((string) $package, 'symfony/') && !str_starts_with((string) $package, 'symfony/polyfill-') => 'Psalm\SymfonyPsalmPlugin\Plugin',
+                    'phpunit/phpunit' === $package => 'Psalm\PhpUnitPlugin\Plugin',
+                    'mockery/mockery' === $package => 'Psalm\MockeryPlugin\Plugin',
+                    \in_array($package, ['laravel/framework', 'orchestra/testbench'], true) => 'Psalm\LaravelPlugin\Plugin',
+                    \in_array($package, ['doctrine/orm', 'doctrine/dbal', 'doctrine/collections', 'doctrine/persistence'], true) => 'Weirdan\DoctrinePsalmPlugin\Plugin',
+                    default => null,
+                };
+            }
+        }
+
+        return array_values(array_unique(array_filter($plugins)));
     }
 
     /**

@@ -14,7 +14,7 @@ use PHPUnit\Framework\TestCase;
 
 final class PsalmMigratorTest extends TestCase
 {
-    private const array MAGO_CODES = ['non-existent-class', 'non-existent-function', 'mixed-argument', 'invalid-callable', 'possibly-null-argument', 'invalid-argument', 'less-specific-argument', 'never-return'];
+    private const array MAGO_CODES = ['non-existent-class', 'non-existent-function', 'mixed-argument', 'invalid-callable', 'possibly-null-argument', 'invalid-argument', 'less-specific-argument', 'never-return', 'implicit-to-string-cast', 'mixed-array-assignment'];
 
     private string $directory;
 
@@ -108,6 +108,30 @@ final class PsalmMigratorTest extends TestCase
         self::assertNull($this->find($migration, 'NullFunctionCall'));
         self::assertNotContains('invalid-callable', $migration->analyzerIgnore);
         self::assertMatchesRegularExpression('/`invalid-callable`, kept for `[^;]*`InvalidFunctionCall`[^;]*: also reports [^;]*`NullFunctionCall`/', implode("\n", $migration->differences));
+    }
+
+    public function testTheOtherCodesMagoGivesAnIssueStayOnWithIt(): void
+    {
+        // implicit-to-string-cast belongs to no other issue, mixed-array-assignment does.
+        $migration = $this->migrate('errorLevel="3"');
+
+        self::assertNotContains('implicit-to-string-cast', $migration->analyzerIgnore);
+        self::assertContains('mixed-array-assignment', $migration->analyzerIgnore);
+        self::assertContains('implicit-to-string-cast', $this->migrate('errorLevel="5"')->analyzerIgnore);
+    }
+
+    public function testThePluginsPsalmEnablesForTheLibrariesAreListed(): void
+    {
+        file_put_contents($this->directory.'/composer.json', '{"require": {"php": "^8.2", "symfony/polyfill-mbstring": "*", "doctrine/orm": "^3"}, "require-dev": {"phpunit/phpunit": "^12"}}');
+
+        $migration = $this->migrate('');
+        $unsupported = implode("\n", $migration->unsupported);
+        self::assertStringContainsString('`Weirdan\DoctrinePsalmPlugin\Plugin`, `Psalm\PhpUnitPlugin\Plugin`', $unsupported);
+        self::assertStringNotContainsString('SymfonyPsalmPlugin', $unsupported);
+        self::assertStringNotContainsString('loadLibraryPlugins', implode("\n", $this->migrate('loadLibraryPlugins="false"')->unsupported));
+
+        self::assertStringContainsString('from PHP 8.3 only', implode("\n", $migration->differences));
+        self::assertStringNotContainsString('from PHP 8.3 only', implode("\n", $this->migrate('phpVersion="8.3"')->differences));
     }
 
     public function testForbiddenFunctionsAndExcludedPathsReachTheLinter(): void

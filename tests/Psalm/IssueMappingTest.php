@@ -13,9 +13,11 @@ final class IssueMappingTest extends TestCase
     /** Codes `mago analyze` reports but leaves out of --list-codes, as of 1.67. */
     private const array UNLISTED = [...IssueMapping::COMPILE_ERRORS, 'invalid-param-tag', 'invalid-import-type'];
 
+    private const array LINT_RULES = ['disallowed-functions', 'identity-comparison', 'no-redundant-nullsafe', 'no-shell-execute-string', 'strict-behavior', 'switch-continue-to-break'];
+
     public function testEveryCodeExists(): void
     {
-        $codes = array_filter(array_map(IssueMapping::code(...), IssueMapping::issues()));
+        $codes = array_filter(array_merge(...array_map(IssueMapping::reportedAs(...), IssueMapping::issues())), static fn (string $code): bool => !\in_array($code, self::LINT_RULES, true));
 
         self::assertSame([], array_values(array_diff(array_unique($codes), (new MagoRunner(__DIR__.'/../../vendor/bin/mago'))->analyzerCodes(), self::UNLISTED)));
     }
