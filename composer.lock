@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "a36c00d048ea1006d38f94c3db069e6e",
+    "content-hash": "1e825f668e90261048fb9d68574e696c",
     "packages": [
         {
             "name": "carthage-software/mago",
@@ -5684,7 +5684,7 @@
     "prefer-stable": false,
     "prefer-lowest": false,
     "platform": {
-        "php": ">=8.3",
+        "php": "~8.3.16 || ~8.4.3 || ~8.5.0 || ~8.6.0",
         "ext-dom": "*"
     },
     "platform-dev": {},

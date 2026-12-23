@@ -11,6 +11,10 @@
             <directory>tests</directory>
         </testsuite>
     </testsuites>
+    <php>
+        <!-- PHP-CS-Fixer refuses a PHP newer than the ones it knows, such as 8.6: the tests run it on fixtures only. -->
+        <env name="PHP_CS_FIXER_IGNORE_ENV" value="1"/>
+    </php>
     <source>
         <include>
             <directory>src</directory>

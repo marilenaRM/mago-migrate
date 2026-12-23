@@ -24,6 +24,9 @@ custom rules run unchanged inside `mago analyze` through
 Not on Packagist yet: clone the repository and run `composer install`, then call `bin/mago-migrate`
 from the project to migrate.
 
+PHP 8.3.16, 8.4.3, 8.5 or 8.6 at least: the branches that Mago and Psalm 7 support and that still get
+security fixes. Run the latest patch of your branch.
+
 Translate a ruleset file, or PHPMD's built-in names:
 
 ```bash

@@ -208,7 +208,9 @@ function output(?string $file, string $content): void
     fwrite(STDERR, sprintf("Wrote %s\n", $file));
 }
 
-[$positional, $options] = parseArguments(array_slice($argv, 1));
+/** @var list<string> $arguments */
+$arguments = $_SERVER['argv'];
+[$positional, $options] = parseArguments(array_slice($arguments, 1));
 
 try {
     $migrator = new PhpmdMigrator();
