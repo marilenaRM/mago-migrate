@@ -1,0 +1,11 @@
+includes:
+    - ../../../vendor/phpstan/phpstan-symfony/extension.neon
+    - ../../../vendor/phpstan/phpstan-symfony/rules.neon
+
+parameters:
+    level: 0
+    paths:
+        - src
+    symfony:
+        containerXmlPath: container.xml
+        consoleApplicationLoader: console.php
