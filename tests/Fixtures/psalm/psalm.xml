@@ -1,0 +1,48 @@
+<?xml version="1.0"?>
+<psalm
+    errorLevel="1"
+    phpVersion="8.3"
+    findUnusedCode="false"
+    checkForThrowsDocblock="true"
+    xmlns="https://getpsalm.org/schema/config"
+>
+    <projectFiles>
+        <directory name="src"/>
+        <directory name="tests"/>
+        <directory name="packages"/>
+        <ignoreFiles allowMissingFiles="true">
+            <directory name="vendor"/>
+            <directory name="src/Generated"/>
+        </ignoreFiles>
+    </projectFiles>
+
+    <issueHandlers>
+        <!-- The first level that covers a file wins: an error in src/Domain, nowhere else in src. -->
+        <PossiblyNullArgument>
+            <errorLevel type="error">
+                <directory name="src/Domain"/>
+            </errorLevel>
+            <errorLevel type="suppress">
+                <directory name="src"/>
+                <file name="tests/OrderCase.php"/>
+            </errorLevel>
+        </PossiblyNullArgument>
+        <UndefinedFunction errorLevel="suppress">
+            <errorLevel type="error">
+                <directory name="src/Legacy"/>
+            </errorLevel>
+        </UndefinedFunction>
+        <LooseEqualityComparison>
+            <errorLevel type="suppress">
+                <directory name="packages/*/Tests"/>
+            </errorLevel>
+        </LooseEqualityComparison>
+        <MixedReturnStatement errorLevel="info"/>
+        <UnanalyzedCode errorLevel="suppress"/>
+    </issueHandlers>
+
+    <ignoreExceptions>
+        <class name="LogicException"/>
+        <classAndDescendants name="\RuntimeException"/>
+    </ignoreExceptions>
+</psalm>

@@ -1,7 +1,7 @@
 # Psalm issues and Mago
 
-mago-migrate has no Psalm source yet. This page is the groundwork for one: for every issue Psalm
-reports, it records whether Mago reports the same problem, under which code, and what is missing.
+The table `mago-migrate psalm` translates a configuration with: for every issue Psalm reports, it
+records whether Mago reports the same problem, under which code, and what is missing.
 
 ## How it was measured
 
@@ -59,15 +59,10 @@ errors are PHP compile errors, which Mago reports as `semantics`.
 
 ## What is left to do
 
-1. **A `psalm` source.** `psalm <psalm.xml>` would translate the configuration like the other sources do.
-   - It would read `errorLevel`, `issueHandlers` (per issue and per directory), `projectFiles` and
-     `ignoreFiles`.
-   - It would map Psalm options to analyzer options, for example `findUnusedCode` →
-     `find-unused-definitions` and `find-unused-parameters`, `ensureOverrideAttribute` →
-     `check-missing-override`, `ensureArrayStringOffsetsExist` → `strict-array-index-existence`.
-   - It would use the table below as its mapping, and list the issues with no equivalent as
-     unsupported. Plugins would be listed, not migrated.
-   - Whether `mago.toml` can express Psalm's per-issue and per-directory levels is not checked yet.
+1. ~~A `psalm` source.~~ Done: `mago-migrate psalm <psalm.xml>`, described in the README. `mago.toml` can
+   express Psalm's levels per issue and per directory, through `[analyzer] ignore` entries limited to
+   paths. It has no exception to an ignored path: an issue that is an error again below a suppressed
+   directory needs the rest of that directory listed.
 2. **`parity psalm`.** Run Psalm and Mago on the project and pair their findings by file and line through
    the table, as the other parity commands do. The pairing has to be many-to-one: seven Psalm issues
    map to `invalid-return-statement`, five to `invalid-callable`, four to `invalid-property-access`.
@@ -84,6 +79,13 @@ errors are PHP compile errors, which Mago reports as `semantics`.
      Mago reports.
    - Taint analysis needs inter-procedural data flow, which Mago's per-expression types do not carry.
      It stays with `psalm --taint-analysis`.
+
+## Issues newer than the table
+
+Psalm 7.48 has six more issues, measured the same way: `LooseEqualityComparison` (linter
+`identity-comparison`), `MissingStrictParameter` (linter `strict-behavior`) and `MissingIterableValueType`
+(`imprecise-type`, with `check-missing-type-hints = true`) have a counterpart; `MissingTypeArguments`,
+`PossiblyUndefinedStringOffset` and `UnanalyzedCode` have none.
 
 ## Full table
 
