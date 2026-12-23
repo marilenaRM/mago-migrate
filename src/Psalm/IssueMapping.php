@@ -487,8 +487,7 @@ final class IssueMapping
     /** The notes of whole families Mago does not cover. */
     private const array FAMILIES = [
         'Mago has the code, but does not report the example of Psalm\'s documentation.' => [
-            'ContinueTargetingSwitch', 'InvalidDocblock', 'MissingConstructor', 'MixedArrayOffset',
-            'PropertyNotSetInConstructor', 'UninitializedProperty', 'UnusedMethodCall',
+            'ContinueTargetingSwitch', 'InvalidDocblock', 'UninitializedProperty', 'UnusedMethodCall',
         ],
         'Immutability.' => [
             'ImmutableDependency', 'MissingImmutableAnnotation', 'MissingInterfaceImmutableAnnotation', 'MutableDependency',

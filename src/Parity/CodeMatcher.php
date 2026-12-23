@@ -15,7 +15,8 @@ final readonly class CodeMatcher
      * @param bool $shared whether a Mago issue also stands for findings of other checks on its line: Psalm has
      *                     several issues for what Mago reports once
      * @param (\Closure(Finding): ?string)|null $subject the function or class a finding names when its line may differ
-     *                                                  between the tools: the last resort, within a file. An issue
+     *                                                  between the tools, or its file (a property a parent class
+     *                                                  declares): the last resort. An issue
      *                                                  matched so may be one matched already.
      */
     public function __construct(
@@ -73,7 +74,7 @@ final readonly class CodeMatcher
             foreach ($source as $index => $finding) {
                 $subject = isset($pairs[$index]) ? null : ($this->subject)($finding);
                 foreach (null === $subject ? [] : array_keys($subjects, $subject, true) as $candidate) {
-                    if ($finding->file === $mago[$candidate]->file && \in_array($mago[$candidate]->check, $codes[$finding->check] ?? [], true)) {
+                    if (\in_array($mago[$candidate]->check, $codes[$finding->check] ?? [], true)) {
                         $pairs[$index] = $candidate;
                         $taken[$candidate][$finding->check] = true;
 

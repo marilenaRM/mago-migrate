@@ -55,6 +55,9 @@ final class ConfigWriter
             if ([] !== $migration->excludes) {
                 $toml .= 'excludes = '.$this->value($migration->excludes)."\n";
             }
+            if (null !== $migration->analyzerFailLevel) {
+                $toml .= 'minimum-fail-level = '.$this->value($migration->analyzerFailLevel)."\n";
+            }
             foreach ($settings as $setting => $value) {
                 $toml .= $setting.' = '.$this->value($value)."\n";
             }
