@@ -16,7 +16,7 @@ final readonly class CsFixerMigrator
      * Mago settings that keep the line breaks the code has, where it would fit on one line, and the
      * fixers that decide those line breaks themselves.
      */
-    private const array PRESERVED_BREAKS = [
+    public const array PRESERVED_BREAKS = [
         'preserve-breaking-member-access-chain' => [],
         'preserve-breaking-argument-list' => ['method_argument_space'],
         'preserve-breaking-parameter-list' => ['method_argument_space'],

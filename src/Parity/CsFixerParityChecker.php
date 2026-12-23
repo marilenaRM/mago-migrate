@@ -33,18 +33,18 @@ final readonly class CsFixerParityChecker
      */
     public function check(Migration $migration, string $source, string $workspace, array $paths): FormattingParity
     {
-        $copy = sys_get_temp_dir().'/mago-migrate-'.bin2hex(random_bytes(6));
-        mkdir($copy);
+        $files = $this->files($source, $workspace, $paths);
+        $code = new CodeCopy($workspace, $files, $this->process);
+        $copy = $code->directory;
 
         try {
-            $files = $this->copy($workspace, $this->files($source, $workspace, $paths), $copy);
             $before = $this->phpCsFixer($source, $workspace, $workspace, $files, $copy);
             file_put_contents($copy.'/mago.toml', $this->writer->write($migration->withPaths($paths)));
             $this->applyMago($migration, $copy);
-            [$changed, $added, $removed] = $this->diff($workspace, $copy, $files);
+            [$changed, $added, $removed] = $code->diff();
             $after = $this->phpCsFixer($source, $workspace, $copy, $files, $copy);
         } finally {
-            $this->remove($copy);
+            $code->remove();
         }
 
         return new FormattingParity(\count($files), $before, $after, $changed, $added, $removed);
@@ -90,23 +90,6 @@ final readonly class CsFixerParityChecker
         return $files;
     }
 
-    /**
-     * @param list<string> $files relative to the workspace
-     *
-     * @return list<string>
-     */
-    private function copy(string $workspace, array $files, string $copy): array
-    {
-        foreach ($files as $file) {
-            if (!is_dir(\dirname($copy.'/'.$file))) {
-                mkdir(\dirname($copy.'/'.$file), 0o777, true);
-            }
-            copy($workspace.'/'.$file, $copy.'/'.$file);
-        }
-
-        return $files;
-    }
-
     private function applyMago(Migration $migration, string $copy): void
     {
         $command = [$this->mago, '--workspace', $copy, '--config', $copy.'/mago.toml', '--no-version-check', '--colors', 'never'];
@@ -116,33 +99,6 @@ final readonly class CsFixerParityChecker
             $this->process->run([...$command, 'lint', '--fix', ...self::fixFlags($migration), '--only', implode(',', $rules)], $copy, [0, 1]);
         }
         $this->process->run([...$command, 'fmt'], $copy, [0, 1]);
-    }
-
-    /**
-     * @param list<string> $files
-     *
-     * @return array{list<string>, int, int} the files Mago changed, and the lines it added and removed
-     */
-    private function diff(string $workspace, string $copy, array $files): array
-    {
-        $changed = [];
-        $added = 0;
-        $removed = 0;
-        foreach ($files as $file) {
-            $before = (string) file_get_contents($workspace.'/'.$file);
-            $after = (string) file_get_contents($copy.'/'.$file);
-            if ($before === $after) {
-                continue;
-            }
-            $changed[] = $file;
-            $output = $this->process->run(['git', 'diff', '--no-index', '--numstat', '--', $workspace.'/'.$file, $copy.'/'.$file], $copy, [0, 1]);
-            if (1 === preg_match('/^(\d+)\s+(\d+)/', $output, $matches)) {
-                $added += (int) $matches[1];
-                $removed += (int) $matches[2];
-            }
-        }
-
-        return [$changed, $added, $removed];
     }
 
     /**
@@ -187,16 +143,5 @@ final readonly class CsFixerParityChecker
         ksort($remaining);
 
         return $remaining;
-    }
-
-    private function remove(string $directory): void
-    {
-        $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($directory, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::CHILD_FIRST);
-        foreach ($iterator as $file) {
-            if ($file instanceof \SplFileInfo) {
-                $file->isDir() ? rmdir($file->getPathname()) : unlink($file->getPathname());
-            }
-        }
-        rmdir($directory);
     }
 }

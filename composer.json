@@ -26,6 +26,8 @@
         "phpstan/phpstan-phpunit": "^2.0",
         "phpstan/phpstan-symfony": "^2.1",
         "phpunit/phpunit": "^12.0",
+        "slevomat/coding-standard": "^8.0",
+        "squizlabs/php_codesniffer": "^4.0",
         "symfony/console": "^7.4",
         "symfony/dependency-injection": "^7.4"
     },
@@ -49,7 +51,8 @@
     "config": {
         "sort-packages": true,
         "allow-plugins": {
-            "carthage-software/mago": true
+            "carthage-software/mago": true,
+            "dealerdirect/phpcodesniffer-composer-installer": true
         }
     },
     "scripts": {
