@@ -51,9 +51,19 @@ final readonly class Parameters
         $output = $process->run([\PHP_BINARY, $phpstan, 'dump-parameters', '-c', $config, '--json'], $workspace);
 
         /** @var array<string, mixed> $parameters */
-        $parameters = json_decode($output, true, flags: \JSON_THROW_ON_ERROR);
+        $parameters = json_decode(self::repair($output), true, flags: \JSON_THROW_ON_ERROR);
 
         return self::fromArray($parameters);
+    }
+
+    /**
+     * PHPStan prints its JSON through Symfony's console formatter, which takes the backslash before a `<`
+     * or a `>` for its own escape and drops it: `array\\<string` in a message comes out as `array\<string`,
+     * no longer JSON. JSON never has an odd number of backslashes there, so the one missing is known.
+     */
+    private static function repair(string $json): string
+    {
+        return (string) preg_replace('/(?<!\\\\)(?:\\\\{2})*\\\\(?=[<>])/', '$0\\\\', $json);
     }
 
     /**

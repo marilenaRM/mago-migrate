@@ -22,6 +22,25 @@ final class ParametersTest extends TestCase
         self::assertFalse($parameters->flags['checkUninitializedProperties']);
     }
 
+    /** PHPStan's console output drops a backslash before `<` and `>`, which its own baselines escape. */
+    public function testReadsAMessageWithEscapedAngleBrackets(): void
+    {
+        $root = \dirname(__DIR__, 2);
+        $message = '#^Method App\\\\Foo\:\:bar\(\) expects array\<string, list\<int\>\>\, array<int> given\.$#';
+        $base = (string) tempnam(sys_get_temp_dir(), 'mago-migrate-dump-');
+        $config = $base.'.neon';
+        file_put_contents($config, "parameters:\n    customRulesetUsed: true\n    ignoreErrors:\n        - message: '".$message."'\n");
+
+        try {
+            $parameters = Parameters::read($root.'/vendor/bin/phpstan', $config, $root);
+        } finally {
+            @unlink($config);
+            @unlink($base);
+        }
+
+        self::assertSame([['message' => $message]], $parameters->ignoreErrors);
+    }
+
     public function testNormalisesWhatDumpParametersPrints(): void
     {
         $parameters = Parameters::fromArray([
