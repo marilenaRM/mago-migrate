@@ -244,6 +244,10 @@ The generated `[analyzer]`:
 
 - `ignore` lists every Mago code no identifier of the level maps to, so Mago reports what the level
   reports; remove a code to keep it.
+- `minimum-fail-level = "Note"`, written along with those codes: Mago passes with warnings, such as
+  `missing-return-type`, where PHPStan fails on every error. Custom rules fail the run either way; so
+  does, with this setting, one the bridge cannot run on some code (`phpstan-bridge/MagoBridgeUnsupported`,
+  a warning): add that code to `ignore` to pass without it.
 - the settings the level's checks need: `check-missing-type-hints` from level 6,
   `find-overly-wide-return-types` and `check-dead-catch` from level 4, and those of
   checkUninitializedProperties, checkMissingOverrideMethodAttribute and

@@ -61,6 +61,30 @@ final class PhpstanMigratorTest extends TestCase
         self::assertSame([], $migration->analyzerIgnore);
     }
 
+    /** Mago exits 0 on warnings, such as missing-return-type, and PHPStan fails on every error it reports. */
+    public function testMagoFailsOnWhateverItReportsOnceTheOtherCodesAreIgnored(): void
+    {
+        $migration = (new PhpstanMigrator())->migrate(new Parameters(6), null, '/project', null, 'phpstan.neon', magoCodes: ['missing-return-type', 'mixed-argument']);
+
+        self::assertSame(['mixed-argument'], $migration->analyzerIgnore);
+        self::assertSame('Note', $migration->analyzerFailLevel);
+        self::assertStringContainsString("\n[analyzer]\nminimum-fail-level = \"Note\"\n", (new ConfigWriter())->write($migration));
+    }
+
+    /** Mago then reports issues PHPStan has no counterpart for: they must not fail the run. */
+    public function testMagoKeepsItsFailLevelWhenTheOtherCodesAreNotIgnored(): void
+    {
+        $ignoreErrors = [['identifier' => 'function.notFound']];
+        $withoutLevel = (new PhpstanMigrator())->migrate(new Parameters(null, ignoreErrors: $ignoreErrors), $this->listing(), '/project', 'worker.php', 'phpstan.neon', magoCodes: ['mixed-argument']);
+        $withoutCodes = (new PhpstanMigrator())->migrate(new Parameters(6, ignoreErrors: $ignoreErrors), null, '/project', null, 'phpstan.neon');
+
+        foreach ([$withoutLevel, $withoutCodes] as $migration) {
+            self::assertSame(['non-existent-function'], $migration->analyzerIgnore);
+            self::assertNull($migration->analyzerFailLevel);
+            self::assertStringNotContainsString('minimum-fail-level', (new ConfigWriter())->write($migration));
+        }
+    }
+
     public function testStartsNoWorkerWithoutCustomRules(): void
     {
         $listing = new BridgeListing(['/project/src'], 5, [], []);
