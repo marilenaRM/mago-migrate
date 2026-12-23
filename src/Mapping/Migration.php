@@ -115,7 +115,7 @@ final readonly class Migration
     }
 
     /**
-     * @return array<string, bool> the [analyzer] settings
+     * @return array<string, bool|list<string>> the [analyzer] settings
      */
     public function analyzerSettings(): array
     {

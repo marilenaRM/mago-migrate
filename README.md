@@ -11,12 +11,13 @@ A configuration file can be translated in seconds. What the translation does not
 the new tool agrees with the old one. So `mago-migrate` does both: it writes the `mago.toml`, then runs
 both tools on your code and lists, rule by rule, the findings only one of them reports.
 
-Four sources are supported: PHPMD, whose rules become `mago lint` and `mago analyze` checks,
+Six sources are supported: PHPMD, whose rules become `mago lint` and `mago analyze` checks,
 PHP-CS-Fixer, whose fixers become `mago fmt` settings and `mago lint` fixes, Deptrac, whose layers
 become `mago guard` restrictions, and phpArkitect, whose rules become `mago guard` rules and an
 analyzer plugin. A PHPStan configuration's level becomes `mago analyze`'s own checks, and its
 custom rules run unchanged inside `mago analyze` through
-[mago-phpstan-bridge](https://github.com/marilenaRM/mago-phpstan-bridge).
+[mago-phpstan-bridge](https://github.com/marilenaRM/mago-phpstan-bridge). A Psalm configuration becomes
+`mago analyze` and `mago lint` checks; there is no parity command for it yet.
 
 ## Usage
 
@@ -61,6 +62,13 @@ the `mago.toml` are relative to its own directory, which Mago runs from: it may 
 ```bash
 bin/mago-migrate phparkitect phparkitect.php --output=mago.toml --report=MIGRATION.md
 bin/mago-migrate parity phparkitect phparkitect.php --report=PARITY.md
+```
+
+Translate a Psalm configuration (Psalm need not be installed). The paths are relative to the directory of
+the `mago.toml`, which must hold the code:
+
+```bash
+bin/mago-migrate psalm psalm.xml --output=mago.toml --report=MIGRATION.md
 ```
 
 `--include=vendor` lets Mago read your dependencies for their types without reporting on them. The
@@ -501,11 +509,38 @@ checked), both tools report the same 118 findings; Mago reports 3 more, all nati
 under a generic `@var` (`PriorityQueue<…>`). phpArkitect took about 15 s, `mago guard` about 0.2 s and
 `mago analyze` about 2.3 s with the plugin (0.5 s without).
 
-## Psalm
+## Psalm issues as `mago analyze` codes
 
-There is no Psalm source yet. [docs/psalm.md](docs/psalm.md) runs the example of each of Psalm's 351
-issues through Mago: 228 have an equivalent, 21 a partial one, 93 none, among them taint analysis,
-purity and part of the unused-code checks. It also lists what a Psalm source still needs.
+`mago-migrate psalm` reads the `psalm.xml` as Psalm 7 does and works out, for each issue, where Psalm
+fails on it: its handler, that of its parent issue (`InvalidArgument` also decides for
+`PossiblyNullArgument`), or else the `errorLevel`, and the option that turns the issue on. Every issue left
+becomes a Mago code or linter rule through the table of [docs/psalm.md](docs/psalm.md), with the
+`[analyzer]` settings it needs. Mago's other analyzer codes are ignored.
+
+| Psalm | Mago |
+|---|---|
+| `projectFiles` | `[source] paths` |
+| `ignoreFiles`, `extraFiles` | `[source] includes`: read for their types, not reported on |
+| `errorLevel`, `issueHandlers` | `[analyzer] ignore`, limited to paths where the handler is; `exclude` for a linter rule |
+| `findUnusedCode`, `ensureOverrideAttribute`, `checkForThrowsDocblock`, `ensureArray*OffsetsExist`… | the `[analyzer]` setting their issues need |
+| `ignoreExceptions` | `unchecked-exceptions`, `unchecked-exception-classes` |
+| `forbiddenFunctions` | the linter's `disallowed-functions` |
+| `phpVersion`, or the `composer.json`'s | `php-version` |
+
+Limits:
+
+- Of Psalm's issues, 93 have no Mago check, among them taint analysis, purity and part of the unused-code
+  checks. The report lists those your configuration fails on.
+- The table was measured on the examples of Psalm's documentation, so every translation is `approximate`.
+- Several issues share a Mago code, which stays on while Psalm fails on one of them. The report lists them.
+- Mago cannot make an exception to an ignored path. When an issue is an error again below a suppressed
+  directory, the rest of that directory is listed as it is today: migrate again when it changes.
+- What a handler says of a class, method, function, property, constant or variable (`<referencedClass>`…)
+  is listed, not translated, as are plugins, stubs, the baseline and the options Mago has no setting for.
+- `info` counts as ignored, since it does not make Psalm fail. Mago does not read `@psalm-suppress`.
+
+On the project of `tests/Fixtures/psalm`, Mago reports what Psalm 7.48.2 fails on, line for line. That
+checks the paths and the options on four issues, not the whole table.
 
 ## Limits
 

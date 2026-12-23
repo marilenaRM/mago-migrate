@@ -29,6 +29,8 @@ use MagoMigrate\Phpmd\PhpmdMigrator;
 use MagoMigrate\Phpstan\BridgeListing;
 use MagoMigrate\Phpstan\Parameters;
 use MagoMigrate\Phpstan\PhpstanMigrator;
+use MagoMigrate\Psalm\ConfigReader as PsalmConfigReader;
+use MagoMigrate\Psalm\PsalmMigrator;
 use MagoMigrate\Report\MarkdownReport;
 
 foreach ([__DIR__.'/../vendor/autoload.php', __DIR__.'/../../../autoload.php'] as $autoload) {
@@ -96,6 +98,12 @@ const USAGE = <<<'TXT'
           Run PHPStan with the configuration and `mago analyze` with the migrated one, and match
           their findings by file and line through the identifier → code table. With the bridge,
           the custom rules are compared on their own, by file, line, identifier and message.
+
+      mago-migrate psalm <psalm.xml> [--include=vendor]... [--mago=bin] [--output=mago.toml] [--report=MIGRATION.md]
+          Translate a Psalm configuration into `mago analyze` and `mago lint` checks: its errorLevel,
+          its options, its issueHandlers, per directory too, and its projectFiles. The paths are
+          relative to the directory of the --output, which Mago runs from and which must hold the
+          code; without --output, to the psalm.xml's.
 
     TXT;
 
@@ -373,6 +381,19 @@ try {
                 [...$bridged, ...$levels],
                 matchedBy: 'file and line, a PHPStan identifier to one of its Mago codes'.([] === $bridged ? '' : '; custom rules by file, line, identifier and message'),
             ));
+
+            exit(0);
+
+        case 2 === count($positional) && 'psalm' === $positional[0]:
+            $config = (new PsalmConfigReader())->read($positional[1]);
+            $output = option($options, 'output');
+            $workspace = null === $output ? $config->directory : (realpath(dirname($output)) ?: throw new InvalidArgumentException(sprintf('The directory of %s does not exist.', $output)));
+            $mago = new MagoRunner(executable(option($options, 'mago')) ?? binary($workspace, 'mago'));
+            $migration = (new PsalmMigrator())->migrate($config, basename($positional[1]), $workspace, $options['include'] ?? (is_dir($workspace.'/vendor') ? ['vendor'] : []), $mago->analyzerCodes());
+            output($output, (new ConfigWriter())->write($migration));
+            if (null !== $report = option($options, 'report')) {
+                output($report, (new MarkdownReport())->render($migration));
+            }
 
             exit(0);
 
