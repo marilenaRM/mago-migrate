@@ -12,7 +12,7 @@ use MagoMigrate\Mapping\Translation;
  * A PHPStan configuration in Mago. The rules of its level become `mago analyze`'s own checks,
  * through LevelMapping: Rust speed, other codes. Its custom rules run unchanged inside
  * `mago analyze`, through mago-phpstan-bridge, at PHP speed. mago-symfony takes over
- * phpstan-symfony, and mago-phpunit phpstan-phpunit; the other phpstan/* extensions are listed as not migrated.
+ * phpstan-symfony, mago-phpunit phpstan-phpunit, and an extension of mago-migrate phpstan-doctrine; the other phpstan/* extensions are listed as not migrated.
  */
 final readonly class PhpstanMigrator
 {
@@ -22,6 +22,7 @@ final readonly class PhpstanMigrator
     public const array COUNTERPARTS = [
         SymfonyExtension::EXTENSION_HOST => SymfonyExtension::class,
         PhpunitExtension::EXTENSION_HOST => PhpunitExtension::class,
+        DoctrineExtension::EXTENSION_HOST => DoctrineExtension::class,
     ];
 
     /** Mago prefixes the issue codes of the bridge's analyzer plugin with its identifier. */

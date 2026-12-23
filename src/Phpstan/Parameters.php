@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MagoMigrate\Phpstan;
 
+use MagoMigrate\Extension\Doctrine\Settings;
 use MagoMigrate\Parity\ProcessRunner;
 
 /**
@@ -24,6 +25,7 @@ final readonly class Parameters
      * @param string|null                                                                                                            $symfonyContainerXmlPath the compiled container phpstan-symfony reads, absolute
      * @param list<string>                                                                                                           $otherExtensions the other phpstan/* extensions included, by package name
      * @param array<string, bool>|null                                                                                               $phpunit      phpstan-phpunit's parameters, one per rule; null when it is not included
+     * @param Settings|null                                                                                                          $doctrine     phpstan-doctrine's parameters; null when it is not included
      */
     public function __construct(
         public ?int $level,
@@ -38,6 +40,7 @@ final readonly class Parameters
         public array $otherExtensions = [],
         public ?array $phpunit = null,
         public bool $checkFunctionNameCase = false,
+        public ?Settings $doctrine = null,
     ) {
     }
 
@@ -103,12 +106,34 @@ final readonly class Parameters
             isset($parameters['symfony']),
             $symfony['containerXmlPath'] ?? null,
             array_keys(array_filter([
-                'phpstan/phpstan-doctrine' => isset($parameters['doctrine']),
                 'phpstan/phpstan-strict-rules' => true === ($parameters['strictRulesInstalled'] ?? false),
                 'phpstan/phpstan-deprecation-rules' => true === ($parameters['deprecationRulesInstalled'] ?? false),
             ])),
             self::phpunit($parameters['phpunit'] ?? null),
             true === ($parameters['checkFunctionNameCase'] ?? false),
+            self::doctrine($parameters),
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $parameters
+     */
+    private static function doctrine(array $parameters): ?Settings
+    {
+        if (!isset($parameters['doctrine'])) {
+            return null;
+        }
+        /** @var array{objectManagerLoader?: string|null, reportUnknownTypes?: bool, allowNullablePropertyForRequiredField?: bool, ormRepositoryClass?: string|null, repositoryClass?: string|null} $doctrine */
+        $doctrine = $parameters['doctrine'];
+        /** @var array{bleedingEdge?: bool} $toggles */
+        $toggles = $parameters['featureToggles'] ?? [];
+
+        return new Settings(
+            $doctrine['objectManagerLoader'] ?? null,
+            $doctrine['reportUnknownTypes'] ?? false,
+            $doctrine['allowNullablePropertyForRequiredField'] ?? false,
+            $doctrine['ormRepositoryClass'] ?? $doctrine['repositoryClass'] ?? null,
+            $toggles['bleedingEdge'] ?? false,
         );
     }
 

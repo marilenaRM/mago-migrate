@@ -260,8 +260,8 @@ The generated `[analyzer]`:
   PHPStan still autoloads their classes; patterns stay excludes.
 
 Not translated: `@phpstan-ignore` comments (write `@mago-expect analysis:<code>`),
-reportUnmatchedIgnoredErrors, and the `phpstan/*` extensions other than phpstan-symfony and phpstan-phpunit (below): the
-report lists those the configuration includes.
+reportUnmatchedIgnoredErrors, and the `phpstan/*` extensions other than phpstan-symfony, phpstan-phpunit and phpstan-doctrine
+(below): the report lists those the configuration includes.
 
 The parity run starts PHPStan with the project's configuration and `mago analyze` with the migrated
 one, and matches each PHPStan error to a Mago issue in the same file, on the same line or on a node
@@ -354,6 +354,52 @@ takes the assertion to check them. The six mocked methods only PHPStan finds und
 `Laminas\Ldap\Ldap`, where Mago reports the calls to `expects()` instead. mago-symfony reports 72
 private services fetched in the tests, which PHPStan allows in a `KernelTestCase`: ignore
 `symfony/private-service-access` in `tests/`.
+
+### phpstan-doctrine through mago-migrate's own extension
+
+Mago had no extension for Doctrine, so `mago-migrate` ships one, `bin/doctrine-extension`. When the
+configuration includes phpstan-doctrine, `phpstan` writes it as an extension host. It reads the mapping
+with the project's own Doctrine ORM, 2 or 3, as phpstan-doctrine does: through the object manager that
+`doctrine.objectManagerLoader` returns, which boots the application, or else from the attributes alone.
+Mappings in XML or annotations need the loader. It gives Mago:
+
+- the entity's own repository class from `getRepository()`, and the types of the `findBy<Field>()`,
+  `findOneBy<Field>()` and `countBy<Field>()` a repository answers through `__call()`;
+- the properties Doctrine reads and writes itself, no longer reported as unused or uninitialised;
+- seven of phpstan-doctrine's eight rules: final entities and constructors, invalid mappings, the types
+  of columns and relations, the fields given to `findBy()`, `findOneBy()` and `count()`, and the DQL
+  given to `createQuery()`. The last and the invalid mappings need the loader.
+
+The extension works without a PHPStan configuration too, in any `mago.toml`:
+
+```toml
+[extension-hosts.doctrine]
+command = ["php", "path/to/mago-migrate/bin/doctrine-extension"]
+environment = { MAGO_MIGRATE_DOCTRINE = '{"objectManagerLoader":"tests/object-manager.php"}' }
+```
+
+`{}` stands for no settings. The others are `allowNullablePropertyForRequiredField`,
+`reportUnknownTypes`, `repositoryClass` and `checkOrderByFields`.
+
+The differences, which `tests/Fixtures/phpstan-doctrine` shows:
+
+- The DQL a query builder builds is not checked, and the results of a query are `mixed`: Mago does not
+  follow the calls on a builder, nor read the types of a query from its DQL.
+- A Doctrine type of the project's own is not checked, even with a descriptor in the PHPStan
+  configuration. Carbon's, Ramsey's and Symfony's identifiers are.
+- Mago also reports a property typed `ArrayCollection`: Doctrine sets its own `Collection`, a
+  `TypeError` at runtime.
+
+On Kimai's `src/` at level 9 (Doctrine ORM 2), PHPStan with phpstan-doctrine and without ignoreErrors:
+
+| Mago | Matched | PHPStan only | Mago only |
+|---|---|---|---|
+| without the extension | 709 | 327 | 2737 |
+| with the extension | 773 | 263 | 2737 |
+
+The gain is in the rules: 64 of the 65 mismatches between a property and its column or relation, the
+last being a second report on a nullable collection. The types change nothing there: Kimai injects its
+repositories. `mago analyze` takes about 1.3 s instead of 0.9 s, the application's boot included.
 
 ### What the parity run found on Kimai
 

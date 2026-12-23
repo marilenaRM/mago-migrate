@@ -14,6 +14,7 @@
     },
     "require-dev": {
         "deptrac/deptrac": "^4.7",
+        "doctrine/orm": "^3.3",
         "friendsofmago/mago-phpunit": "^0.4",
         "friendsofmago/mago-symfony": "^0.1",
         "friendsofphp/php-cs-fixer": "^3",
@@ -21,6 +22,7 @@
         "phparkitect/phparkitect": "^1.3",
         "phpmd/phpmd": "^2.15",
         "phpstan/phpstan": "^2.1",
+        "phpstan/phpstan-doctrine": "^2.0",
         "phpstan/phpstan-phpunit": "^2.0",
         "phpstan/phpstan-symfony": "^2.1",
         "phpunit/phpunit": "^12.0",
@@ -39,6 +41,7 @@
     },
     "bin": [
         "bin/deptrac-extension",
+        "bin/doctrine-extension",
         "bin/mago-migrate",
         "bin/phparkitect-extension",
         "bin/phpmd-extension"

@@ -29,6 +29,7 @@ use MagoMigrate\Parity\PsalmParityChecker;
 use MagoMigrate\Parity\PsalmRunner;
 use MagoMigrate\Phpmd\PhpmdMigrator;
 use MagoMigrate\Phpstan\BridgeListing;
+use MagoMigrate\Phpstan\DoctrineExtension;
 use MagoMigrate\Phpstan\Parameters;
 use MagoMigrate\Phpstan\PhpstanMigrator;
 use MagoMigrate\Psalm\ConfigReader as PsalmConfigReader;
@@ -178,6 +179,8 @@ function bridge(string $workspace, ?string $option): string
 function counterparts(string $workspace): array
 {
     $workers = array_map(static fn (string $extension): string => $workspace.'/vendor/'.$extension::workerFile(), PhpstanMigrator::COUNTERPARTS);
+    // mago-migrate's own, wherever it is installed: Composer's directory in the project may be a link to it.
+    $workers[DoctrineExtension::EXTENSION_HOST] = is_file($workers[DoctrineExtension::EXTENSION_HOST]) ? $workers[DoctrineExtension::EXTENSION_HOST] : __DIR__.'/doctrine-extension';
 
     return array_filter($workers, is_file(...));
 }

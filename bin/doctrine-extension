@@ -1,0 +1,40 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use Composer\XdebugHandler\XdebugHandler;
+use Mago\Sdk\Worker;
+use MagoMigrate\Extension\DoctrineExtension;
+
+$autoloaded = false;
+foreach ([__DIR__.'/../vendor/autoload.php', __DIR__.'/../../../autoload.php'] as $autoload) {
+    if (is_file($autoload)) {
+        require_once $autoload;
+        $autoloaded = true;
+
+        break;
+    }
+}
+
+if (!$autoloaded) {
+    fwrite(STDERR, "doctrine-extension cannot find Composer's autoloader: install mago-migrate with Composer.\n");
+    exit(1);
+}
+
+// Restart without Xdebug: it slows the plugin down.
+(new XdebugHandler('MAGO_MIGRATE'))->check();
+
+// The project's entities and its Doctrine, when mago-migrate is installed elsewhere. Loaded last, its classes come first.
+if (is_file('vendor/autoload.php')) {
+    require_once 'vendor/autoload.php';
+}
+
+// Mago starts this worker; the settings come from the extension host's environment in mago.toml.
+$settings = getenv(DoctrineExtension::VARIABLE);
+if (false === $settings || '' === $settings) {
+    fwrite(STDERR, DoctrineExtension::VARIABLE." is not set.\n");
+    exit(64);
+}
+
+(new Worker(DoctrineExtension::fromEnvironment($settings)))->run();
