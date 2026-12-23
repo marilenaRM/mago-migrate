@@ -110,6 +110,8 @@ final readonly class PhpstanMigrator
             extensionHosts: $hosts,
             differences: $differences,
             analyzerIgnore: [...$ignore, ...$ignoreErrors],
+            // Mago ranks some of these issues below an error; PHPStan fails on all of them, and the rest is ignored.
+            analyzerFailLevel: [] === $ignore ? null : 'Note',
         );
     }
 
