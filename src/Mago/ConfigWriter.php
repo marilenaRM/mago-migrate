@@ -36,6 +36,9 @@ final class ConfigWriter
 
         if ([] !== $migration->formatterSettings()) {
             $toml .= "\n[formatter]\n";
+            if ([] !== $migration->excludes) {
+                $toml .= 'excludes = '.$this->value($migration->excludes)."\n";
+            }
             foreach ($migration->formatterSettings() as $setting => $value) {
                 $toml .= $setting.' = '.$this->value($value)."\n";
             }

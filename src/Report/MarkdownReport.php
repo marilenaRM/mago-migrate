@@ -11,6 +11,7 @@ use MagoMigrate\Parity\Comparison;
 use MagoMigrate\Parity\CsFixerParityChecker;
 use MagoMigrate\Parity\Finding;
 use MagoMigrate\Parity\FormattingParity;
+use MagoMigrate\Parity\PhpcsParity;
 
 final class MarkdownReport
 {
@@ -20,7 +21,7 @@ final class MarkdownReport
      * @param list<Comparison>|null $comparisons null when no parity run was made
      * @param string                $matchedBy   what two findings share to be the same
      */
-    public function render(Migration $migration, ?array $comparisons = null, ?FormattingParity $formatting = null, string $matchedBy = 'file and line'): string
+    public function render(Migration $migration, ?array $comparisons = null, ?FormattingParity $formatting = null, string $matchedBy = 'file and line', ?PhpcsParity $sniffs = null): string
     {
         $count = \count($migration->translations);
         $markdown = \sprintf("# Migration of the %s to Mago\n\n", $migration->source);
@@ -73,6 +74,9 @@ final class MarkdownReport
         if (null !== $comparisons) {
             $markdown .= $this->parity($comparisons, $matchedBy);
         }
+        if (null !== $sniffs) {
+            $markdown .= $this->parity($sniffs->comparisons, $matchedBy).$this->sniffs($migration, $sniffs);
+        }
 
         if (null !== $formatting) {
             $markdown .= $this->formatting($migration, $formatting);
@@ -92,15 +96,54 @@ final class MarkdownReport
     private function formatterUsage(Migration $migration): string
     {
         $rules = array_keys($migration->lintRules());
+        $phpcs = $this->isPhpcs($migration);
         $markdown = "\nMago's formatter prints the whole file: what the configuration leaves free, it formats its own way too. Run the parity command to see how much of your code that changes.\n";
         if ([] !== $migration->formatterDefaults) {
-            $markdown .= "\nWhere it can, the generated configuration leaves that code as written: ".$this->options($migration->formatterDefaults).'. PHP-CS-Fixer never breaks a line for its length, joins lines or sorts imports unless a fixer asks; lower `print-width` if you want Mago to.'."\n";
+            $markdown .= "\nWhere it can, the generated configuration leaves that code as written: ".$this->options($migration->formatterDefaults).($phpcs ? '.' : '. PHP-CS-Fixer never breaks a line for its length, joins lines or sorts imports unless a fixer asks; lower `print-width` if you want Mago to.')."\n";
         }
-        $markdown .= "\nTo fix the code, as `php-cs-fixer fix` did:\n\n```bash\n";
+        $markdown .= "\nTo fix the code, as `".($phpcs ? 'phpcbf' : 'php-cs-fixer fix')."` did:\n\n```bash\n";
         if ([] !== $rules) {
             $markdown .= 'mago lint --fix '.implode(' ', [...CsFixerParityChecker::fixFlags($migration), '--only', implode(',', $rules)])."\n";
         }
-        $markdown .= "mago fmt\n```\n\nTo check it, as `php-cs-fixer fix --dry-run` did: `mago fmt --check`".([] === $rules ? '' : ' and `mago lint --only '.implode(',', $rules).'`').".\n";
+        $markdown .= "mago fmt\n```\n\nTo check it, as `".($phpcs ? 'phpcs' : 'php-cs-fixer fix --dry-run')."` did: `mago fmt --check`".([] === $rules ? '' : ' and `mago lint --only '.implode(',', $rules).'`').".\n";
+
+        return $markdown;
+    }
+
+    private function isPhpcs(Migration $migration): bool
+    {
+        return str_starts_with($migration->source, 'PHP_CodeSniffer');
+    }
+
+    private function sniffs(Migration $migration, PhpcsParity $parity): string
+    {
+        $markdown = \sprintf(
+            "\n### Formatting\n\nWhat PHP_CodeSniffer reports for the sniffs the formatter takes over, on the %d files, then on a copy `mago fmt` ran on. Mago changes %d files (%d lines added, %d removed).\n",
+            $parity->files,
+            \count($parity->changedFiles),
+            $parity->addedLines,
+            $parity->removedLines,
+        );
+        foreach (array_count_values($parity->aborted) as $message => $count) {
+            $markdown .= \sprintf("\nPHP_CodeSniffer stopped on %d files, left out of both tables: %s\n", $count, $this->cell(trim((string) $message)));
+        }
+        if ([] === $parity->formatted) {
+            return $markdown."\nPHP_CodeSniffer reports nothing, before or after.\n";
+        }
+
+        $statuses = [];
+        foreach ($migration->translations as $translation) {
+            $statuses[$translation->sourceRule] = $translation->status->value;
+        }
+        $markdown .= "\n| Sniff | Status | Before | After |\n|---|---|---|---|\n";
+        foreach ($parity->formatted as $code => [$before, $after]) {
+            $markdown .= \sprintf("| %s | %s | %d | %d |\n", $code, $statuses[$code], $before, \count($after));
+        }
+        foreach ($parity->formatted as $code => [, $after]) {
+            if ([] !== $after) {
+                $markdown .= "\n#### ".$code."\n".$this->sample('Left, on the lines Mago printed', $after);
+            }
+        }
 
         return $markdown;
     }

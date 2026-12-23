@@ -20,6 +20,8 @@ use MagoMigrate\Parity\DeptracParityChecker;
 use MagoMigrate\Parity\DeptracRunner;
 use MagoMigrate\Parity\MagoRunner;
 use MagoMigrate\Parity\ParityChecker;
+use MagoMigrate\Parity\PhpcsParityChecker;
+use MagoMigrate\Parity\PhpcsRunner;
 use MagoMigrate\Parity\PhpmdRunner;
 use MagoMigrate\Parity\PhpstanLevelParityChecker;
 use MagoMigrate\Parity\PhpstanParityChecker;
@@ -27,6 +29,8 @@ use MagoMigrate\Parity\PhpstanRunner;
 use MagoMigrate\Parity\ProcessRunner;
 use MagoMigrate\Parity\PsalmParityChecker;
 use MagoMigrate\Parity\PsalmRunner;
+use MagoMigrate\Phpcs\PhpcsMigrator;
+use MagoMigrate\Phpcs\RulesetReader as PhpcsRulesetReader;
 use MagoMigrate\Phpmd\PhpmdMigrator;
 use MagoMigrate\Phpstan\BridgeListing;
 use MagoMigrate\Phpstan\DoctrineExtension;
@@ -64,6 +68,16 @@ const USAGE = <<<'TXT'
           Run Mago with the translated configuration on a copy of the files, then PHP-CS-Fixer
           with the original one on the result: list what PHP-CS-Fixer still changes, and how
           much Mago reformats.
+
+      mago-migrate phpcs <phpcs.xml> [--path=src]... [--phpcs=bin] [--output=mago.toml] [--report=MIGRATION.md]
+          Translate a PHP_CodeSniffer ruleset, or standard names such as PSR12, into `mago fmt`
+          settings and `mago lint` rules. PHP_CodeSniffer reads the ruleset and must be installed;
+          the paths are the ruleset's <file> elements unless --path is given, relative to the
+          directory of the --output.
+
+      mago-migrate parity phpcs <phpcs.xml> [--path=src]... [--workspace=.] [--phpcs=bin] [--mago=bin] [--report=PARITY.md]
+          Run PHP_CodeSniffer and Mago: compare what the sniffs and the lint rules report, line by
+          line, and what PHP_CodeSniffer reports before and after `mago fmt`, on a copy.
 
       mago-migrate deptrac <deptrac.yaml> [--output=mago.toml] [--baseline=file] [--mago=bin] [--report=MIGRATION.md]
           Translate a Deptrac configuration into `mago guard` restrictions and the Deptrac
@@ -264,6 +278,32 @@ try {
             if (null !== $report = option($options, 'report')) {
                 output($report, (new MarkdownReport())->render($migration));
             }
+
+            exit(0);
+
+        case 2 === count($positional) && 'phpcs' === $positional[0]:
+            $output = option($options, 'output');
+            $workspace = realpath(null === $output ? '.' : dirname($output)) ?: throw new InvalidArgumentException(sprintf('The directory of %s does not exist.', $output));
+            $phpcs = executable(option($options, 'phpcs')) ?? binary($workspace, 'phpcs');
+            $migration = (new PhpcsMigrator(new PhpcsRulesetReader($phpcs)))->migrate($positional[1], $paths, $options['include'] ?? [], $workspace.'/composer.json', $workspace);
+            output($output, (new ConfigWriter())->write($migration));
+            if (null !== $report = option($options, 'report')) {
+                output($report, (new MarkdownReport())->render($migration));
+            }
+
+            exit(0);
+
+        case 3 === count($positional) && ['parity', 'phpcs'] === array_slice($positional, 0, 2):
+            $workspace = realpath(option($options, 'workspace', '.') ?? '.') ?: throw new InvalidArgumentException('The workspace does not exist.');
+            $source = is_file($positional[2]) ? (string) realpath($positional[2]) : $positional[2];
+            $phpcs = executable(option($options, 'phpcs')) ?? binary($workspace, 'phpcs');
+            $includes = $options['include'] ?? (is_dir($workspace.'/vendor') ? ['vendor'] : []);
+            $migration = (new PhpcsMigrator(new PhpcsRulesetReader($phpcs)))->migrate($source, $paths, $includes, $workspace.'/composer.json', $workspace);
+            if ([] === $migration->paths) {
+                throw new InvalidArgumentException('The ruleset has no <file>: parity needs at least one --path.');
+            }
+            $checker = new PhpcsParityChecker(new PhpcsRunner($phpcs), executable(option($options, 'mago')) ?? binary($workspace, 'mago'));
+            output(option($options, 'report'), (new MarkdownReport())->render($migration, sniffs: $checker->check($migration, $source, $workspace)));
 
             exit(0);
 

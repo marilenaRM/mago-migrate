@@ -6,3 +6,7 @@ parameters:
         - bin/mago-migrate
     excludePaths:
         - tests/Fixtures
+    scanFiles:
+        # dump-ruleset.php runs in PHP_CodeSniffer, whose classes Composer does not autoload.
+        - vendor/squizlabs/php_codesniffer/src/Config.php
+        - vendor/squizlabs/php_codesniffer/src/Ruleset.php

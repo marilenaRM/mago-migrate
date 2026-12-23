@@ -11,8 +11,9 @@ A configuration file can be translated in seconds. What the translation does not
 the new tool agrees with the old one. So `mago-migrate` does both: it writes the `mago.toml`, then runs
 both tools on your code and lists, rule by rule, the findings only one of them reports.
 
-Six sources are supported: PHPMD, whose rules become `mago lint` and `mago analyze` checks,
-PHP-CS-Fixer, whose fixers become `mago fmt` settings and `mago lint` fixes, Deptrac, whose layers
+Seven sources are supported: PHPMD, whose rules become `mago lint` and `mago analyze` checks,
+PHP-CS-Fixer, whose fixers become `mago fmt` settings and `mago lint` fixes, PHP_CodeSniffer, whose
+sniffs become `mago fmt` settings and `mago lint` rules, Deptrac, whose layers
 become `mago guard` restrictions, and phpArkitect, whose rules become `mago guard` rules and an
 analyzer plugin. A PHPStan configuration's level becomes `mago analyze`'s own checks, and its
 custom rules run unchanged inside `mago analyze` through
@@ -45,6 +46,14 @@ must be installed):
 ```bash
 bin/mago-migrate php-cs-fixer .php-cs-fixer.dist.php --path=src --output=mago.toml --report=MIGRATION.md
 bin/mago-migrate parity php-cs-fixer .php-cs-fixer.dist.php --path=src --report=PARITY.md
+```
+
+Translate a PHP_CodeSniffer ruleset, or standard names such as `PSR12`, and compare (PHP_CodeSniffer must
+be installed for both). The paths are the ruleset's `<file>` elements unless `--path` is given:
+
+```bash
+bin/mago-migrate phpcs phpcs.xml --output=mago.toml --report=MIGRATION.md
+bin/mago-migrate parity phpcs phpcs.xml --report=PARITY.md
 ```
 
 Translate a Deptrac configuration into `mago guard` restrictions and the Deptrac plugin, then compare
@@ -508,6 +517,85 @@ reformats 832 files (+6144/−5037).
 
 PHP-CS-Fixer checks Kimai's `src/` in about 14 s; `mago fmt --check` in about 0.1 s.
 
+## PHP_CodeSniffer
+
+A sniff becomes `mago fmt` settings, or the `mago lint` rules that report the same code. The project's
+own PHP_CodeSniffer, version 3 or 4, reads the ruleset: the standards it includes are expanded, with
+their exclusions, properties and silenced messages. The built-in standards and
+[slevomat/coding-standard](https://github.com/slevomat/coding-standard) are translated:
+
+| Standard | Sniffs | Equivalent | Approximate | Missing |
+|---|---|---|---|---|
+| `PSR12` | 60 | 27 | 26 | 7 |
+| `PEAR` | 28 | 5 | 15 | 8 |
+| `Squiz` | 106 | 29 | 37 | 40 |
+| `Generic` | 79 | 18 | 42 | 19 |
+| `SlevomatCodingStandard` | 174 | 36 | 38 | 100 |
+
+`Generic` and `SlevomatCodingStandard` hold sniffs that contradict each other: whole, they are not
+standards to follow. When two sniffs want one setting two ways, the first wins and the report says so.
+
+The statuses are checked on code. `tests/Fixtures/phpcs/samples.php` has a sample for every sniff of
+PSR-12 and for every equivalent one. For a sniff the formatter takes over, PHP_CodeSniffer reports
+the sample, and has nothing left to report once Mago formatted it; for a lint rule, both report the
+same lines. A sniff is approximate as soon as ordinary code tells the two apart: its note says how. An
+equivalent one may still disagree on a comment in an unusual place, such as `++ /* c */ $i`.
+
+In PSR-12, Mago has nothing for a constant or a method without visibility
+(`PSR12.Properties.ConstantVisibility`, `Squiz.Scope.MethodScope`), `else if`, the leading backslash
+of `use \Foo;`, the depth of grouped imports, a byte order mark and ASP tags. Keep PHP_CodeSniffer for
+those, with only those sniffs.
+
+What the generated configuration sets beyond the sniffs:
+
+- the `psr-12` preset, without the spaces it prints inside parentheses, `( $a + $b )`, which PSR-12's
+  own sniffs refuse.
+- `trailing-comma = true`: the preset removes trailing commas, on which PSR-12 has no rule. Keeping
+  them, Mago rewrites 545 files of Kimai instead of 654.
+- the `preserve-breaking-*` settings, as for PHP-CS-Fixer.
+- `print-width` from `Generic.Files.LineLength`, 120 for PSR-12. Without that sniff it is 1000: Mago
+  then breaks no line for its length.
+
+An `<exclude-pattern>` becomes a glob, for every check or for the lint rules of one sniff. A regular
+expression no glob can say is listed as not migrated, and so are the project's own sniffs. Mago does
+not read `phpcs:ignore` and `phpcs:disable` comments; the report gives their Mago counterparts. For
+Drupal's and CakePHP's standards it points to `drupal/mago` and `cakephp/mago-rules`.
+
+The parity command compares the lint rules with their sniffs line by line. For the formatter, it
+runs `mago fmt` on a copy of the files and gives what PHP_CodeSniffer reports before and after. A file
+PHP_CodeSniffer gives up on, because a sniff crashed, is left out and counted.
+
+### What the parity run found on Kimai
+
+With `PSR12` on Kimai's `src/` (1095 files), which does not use this standard, no lint rule reports
+anything and neither do their sniffs. For the formatter:
+
+| Sniff | Before | After `mago fmt` |
+|---|---|---|
+| `Generic.Files.LineLength` | 1103 | 187 |
+| `Squiz.Functions.MultiLineFunctionDeclaration` | 145 | 3 |
+| `Squiz.WhiteSpace.ScopeClosingBrace` | 14 | 0 |
+| `Generic.Formatting.DisallowMultipleStatements` | 13 | 0 |
+| `PSR12.ControlStructures.ControlStructureSpacing` | 10 | 57 |
+| `Squiz.ControlStructures.ControlSignature` | 9 | 0 |
+| `PSR12.Traits.UseDeclaration` | 4 | 4 |
+| `Generic.WhiteSpace.DisallowTabIndent` | 3 | 3 |
+| `PSR12.Operators.OperatorSpacing` | 0 | 2 |
+
+The long lines left are mostly comments, strings and lines ending with a comment. Mago breaks a long
+condition made of one call as `if (foo(` … `)) {`, which the sniff refuses: 57 messages on 19
+conditions. It rewrites 545 files (+8337/−3825 lines), as it breaks lines over 120 columns, about
+which the sniff only warns; with `print-width = 1000`, 460 files (+3252/−2752).
+
+With every Slevomat sniff but `AttributesOrder`, which needs an option, the lint rules find every line
+of `DeclareStrictTypes` (1095), `FullyQualifiedGlobalFunctions` (1308), `StaticClosure` (224),
+`FullyQualifiedGlobalConstants` (91), `DisallowEmpty` (83) and `StrictCall` (43), 187 of 203 for
+`RequireSelfReference`, and 97 of 102 for `RequireArrowFunction`. They are weak on `UnusedUses`
+(4 of 135) and `UnusedParameter` (35 of 165).
+
+PHP_CodeSniffer checks Kimai's `src/` for PSR-12 in about 5 s, 1.5 s with 4 processes; `mago fmt --check`
+and `mago lint` take about 0.1 s each.
+
 ## Deptrac layers as `mago guard` restrictions
 
 Deptrac allows by default: only a dependency from one layer onto a layer its ruleset does not list is a
@@ -725,7 +813,7 @@ One run each. 1393 of the errors at every level are `MissingOverrideAttribute`: 
   findings would show up as Mago-only in a parity run (Kimai has none, so this is untested).
 - Mago enables many rules by default and `mago analyze` reports type errors PHPMD never looked for;
   the generated `mago.toml` only configures the migrated rules.
-- PHP-CS-Fixer custom fixers are listed, not migrated.
+- PHP-CS-Fixer custom fixers and PHP_CodeSniffer custom sniffs are listed, not migrated.
 - The rule sets are expanded by the PHP-CS-Fixer mago-migrate installs. The parity command warns when
   the workspace runs another minor version, whose sets may list other fixers.
 - The PHP-CS-Fixer statuses rest on PHP-CS-Fixer's own code samples, a few per fixer. A fixer can
