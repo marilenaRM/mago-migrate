@@ -331,7 +331,6 @@ final class IssueMapping
         'PossiblyInvalidPropertyFetch' => 'invalid-property-access',
         'PossiblyNullArgument' => 'possibly-null-argument',
         'PossiblyNullArrayAccess' => 'possibly-null-array-access',
-        'PossiblyNullArrayAssignment' => 'mixed-array-assignment',
         'PossiblyNullArrayOffset' => 'possibly-null-array-index',
         'PossiblyNullFunctionCall' => 'invalid-callable',
         'PossiblyNullIterator' => 'possibly-null-iterator',
@@ -401,6 +400,30 @@ final class IssueMapping
         'WrongCaseFunction' => 'incorrect-function-casing',
     ];
 
+    /**
+     * The other codes Mago gives the same problem, found by the parity run on Kimai: the two tools draw the line
+     * between a wrong type, a possibly wrong one and a less specific one at different places.
+     */
+    private const array OTHER_CODES = [
+        'DocblockTypeContradiction' => ['impossible-condition', 'redundant-condition-given-docblock-type'],
+        'ImplicitToStringCast' => ['implicit-to-string-cast'],
+        'InvalidArgument' => ['possibly-invalid-argument'],
+        'InvalidOperand' => ['array-to-string-conversion'],
+        'LessSpecificReturnStatement' => ['invalid-return-statement'],
+        'MixedArgumentTypeCoercion' => ['less-specific-argument'],
+        'MixedPropertyTypeCoercion' => ['property-type-coercion'],
+        'MixedReturnTypeCoercion' => ['less-specific-return-statement', 'mixed-return-statement'],
+        'MoreSpecificReturnType' => ['invalid-return-statement'],
+        'NoValue' => ['no-value'],
+        'PossiblyInvalidArrayOffset' => ['mismatched-array-index'],
+        'PossiblyInvalidOperand' => ['array-to-string-conversion'],
+        'PossiblyNullArrayAssignment' => ['mixed-array-assignment'],
+        'PropertyTypeCoercion' => ['invalid-property-assignment-value'],
+        'RedundantCondition' => ['redundant-logical-operation', 'redundant-null-coalesce'],
+        'TypeDoesNotContainNull' => ['redundant-null-coalesce'],
+        'UndefinedClass' => ['non-existent-class-like'],
+    ];
+
     /** The `mago lint` rule that takes over; ForbiddenCode has several. */
     private const array LINT_RULES = [
         'ContinueTargetingSwitch' => 'switch-continue-to-break',
@@ -453,7 +476,7 @@ final class IssueMapping
         'LooseEqualityComparison' => 'Psalm accepts `==` between dates and other objects compared by value; Mago reports it.',
         'MissingExtensionRequirement' => 'PHP extension requirements.',
         'PossiblyInvalidArrayOffset' => 'Only the array side of the union is checked.',
-        'PossiblyNullArrayAssignment' => 'Reported as an assignment on `mixed`.',
+        'PossiblyNullArrayAssignment' => 'Reported as an assignment on `mixed`, so only while Psalm looks for mixed issues.',
         'TaintedEval' => 'The linter\'s `no-eval` is related: flags every `eval`, tainted or not.',
         'TaintedHtml' => 'The linter\'s `tainted-data-to-sink` is related: a superglobal passed straight to `echo`/`print` only; Mago has the code, but does not report the example of Psalm\'s documentation.',
         'TaintedStackTrace' => 'The linter\'s `sensitive-parameter` is related: asks for `#[SensitiveParameter]`, does not follow the data.',
@@ -529,6 +552,25 @@ final class IssueMapping
         return self::CODES[$issue] ?? null;
     }
 
+    /**
+     * The codes that stay on for the issue: its own, and the others no issue has as its own. The rest go
+     * with the issue they belong to.
+     *
+     * @return list<string>
+     */
+    public static function keptCodes(string $issue): array
+    {
+        return [...isset(self::CODES[$issue]) ? [self::CODES[$issue]] : [], ...array_values(array_diff(self::OTHER_CODES[$issue] ?? [], self::CODES))];
+    }
+
+    /**
+     * @return list<string> every `mago analyze` code and `mago lint` rule that may report the issue
+     */
+    public static function reportedAs(string $issue): array
+    {
+        return array_values(array_unique([...self::translation($issue)->magoCodes(), ...self::OTHER_CODES[$issue] ?? []]));
+    }
+
     public static function isMixed(string $issue): bool
     {
         return str_starts_with($issue, 'Mixed');
@@ -577,7 +619,7 @@ final class IssueMapping
             return new Translation($issue, Status::Approximate, [self::LINT_RULES[$issue] => $options], notes: $notes);
         }
         if (isset(self::CODES[$issue])) {
-            return new Translation($issue, Status::Approximate, analyzerCodes: [self::CODES[$issue]], analyzerSettings: array_fill_keys(self::SETTINGS[$issue] ?? [], true), notes: $notes);
+            return new Translation($issue, Status::Approximate, analyzerCodes: self::keptCodes($issue), analyzerSettings: array_fill_keys(self::SETTINGS[$issue] ?? [], true), notes: $notes);
         }
 
         return Translation::missing($issue, ...$notes);

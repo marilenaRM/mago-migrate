@@ -25,6 +25,8 @@ use MagoMigrate\Parity\PhpstanLevelParityChecker;
 use MagoMigrate\Parity\PhpstanParityChecker;
 use MagoMigrate\Parity\PhpstanRunner;
 use MagoMigrate\Parity\ProcessRunner;
+use MagoMigrate\Parity\PsalmParityChecker;
+use MagoMigrate\Parity\PsalmRunner;
 use MagoMigrate\Phpmd\PhpmdMigrator;
 use MagoMigrate\Phpstan\BridgeListing;
 use MagoMigrate\Phpstan\Parameters;
@@ -104,6 +106,11 @@ const USAGE = <<<'TXT'
           its options, its issueHandlers, per directory too, and its projectFiles. The paths are
           relative to the directory of the --output, which Mago runs from and which must hold the
           code; without --output, to the psalm.xml's.
+
+      mago-migrate parity psalm <psalm.xml> [--include=vendor]... [--workspace=dir] [--psalm=bin] [--mago=bin] [--report=PARITY.md]
+          Run Psalm with the configuration, without its baseline, and Mago with the migrated one,
+          and match what Psalm fails on to Mago's issues by file and line through the issue → code
+          table. The workspace is the directory of the psalm.xml unless --workspace is given.
 
     TXT;
 
@@ -394,6 +401,17 @@ try {
             if (null !== $report = option($options, 'report')) {
                 output($report, (new MarkdownReport())->render($migration));
             }
+
+            exit(0);
+
+        case 3 === count($positional) && ['parity', 'psalm'] === array_slice($positional, 0, 2):
+            $file = executable($positional[2]) ?? throw new InvalidArgumentException('No Psalm configuration given.');
+            $config = (new PsalmConfigReader())->read($file);
+            $workspace = executable(option($options, 'workspace')) ?? $config->directory;
+            $mago = new MagoRunner(executable(option($options, 'mago')) ?? binary($workspace, 'mago'));
+            $migration = (new PsalmMigrator())->migrate($config, basename($file), $workspace, $options['include'] ?? (is_dir($workspace.'/vendor') ? ['vendor'] : []), $mago->analyzerCodes());
+            $checker = new PsalmParityChecker(new PsalmRunner(executable(option($options, 'psalm')) ?? binary($workspace, 'psalm')), $mago);
+            output(option($options, 'report'), (new MarkdownReport())->render($migration, $checker->check($migration, $file, $workspace), matchedBy: 'file and line, a Psalm issue to its Mago code'));
 
             exit(0);
 

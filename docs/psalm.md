@@ -63,10 +63,12 @@ errors are PHP compile errors, which Mago reports as `semantics`.
    express Psalm's levels per issue and per directory, through `[analyzer] ignore` entries limited to
    paths. It has no exception to an ignored path: an issue that is an error again below a suppressed
    directory needs the rest of that directory listed.
-2. **`parity psalm`.** Run Psalm and Mago on the project and pair their findings by file and line through
-   the table, as the other parity commands do. The pairing has to be many-to-one: seven Psalm issues
-   map to `invalid-return-statement`, five to `invalid-callable`, four to `invalid-property-access`.
-3. **A parity run on real code** (Kimai, like the other sources). The examples only show that a code exists.
+2. ~~`parity psalm`.~~ Done, see the README.
+3. ~~A parity run on real code.~~ Done on Kimai: the README has the figures. It showed that Mago gives some
+   issues another code than on the examples (`implicit-to-string-cast` for `ImplicitToStringCast`,
+   `invalid-return-statement` for `LessSpecificReturnStatement`…): `IssueMapping::OTHER_CODES` lists them, and the
+   migration keeps on those that belong to no other issue. The widest gaps left with a code in the table are
+   `ArgumentTypeCoercion`, `InvalidOperand`, `InvalidArgument`, `MixedMethodCall` and `UnusedProperty`.
 4. **The partial issues whose Mago code exists but stays silent on the example** (`MissingConstructor`,
    `PropertyNotSetInConstructor`, `UninitializedProperty`, `UnusedMethodCall`, `MixedArrayOffset`,
    `InvalidDocblock`, `DeprecatedInterface`): find whether a setting is missing or the check misses the case.
