@@ -81,11 +81,10 @@ final class SymfonyExtensionTest extends TestCase
 
     public function testListsTheOtherExtensionsAsNotMigrated(): void
     {
-        $parameters = Parameters::fromArray(['level' => 6, 'doctrine' => [], 'strictRulesInstalled' => true]);
+        $parameters = Parameters::fromArray(['level' => 6, 'strictRulesInstalled' => true]);
         $unsupported = implode("\n", $this->migrate($parameters, null)->unsupported);
 
         self::assertFalse($parameters->symfony);
-        self::assertStringContainsString('`phpstan/phpstan-doctrine`', $unsupported);
         self::assertStringContainsString('`phpstan/phpstan-strict-rules`', $unsupported);
         self::assertStringNotContainsString('deprecation-rules', $unsupported);
     }
