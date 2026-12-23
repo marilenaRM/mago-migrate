@@ -11,9 +11,7 @@ use MagoMigrate\Phpstan\Parameters;
 
 /**
  * Runs PHPStan with the project's configuration, and `mago analyze` with the migrated one and
- * no extension, then matches PHPStan's errors to Mago's issues through LevelMapping: same file,
- * then same line or a Mago issue whose node spans the line, and a code the identifier maps to.
- * A Mago issue matches one PHPStan error at most.
+ * no extension, then matches PHPStan's errors to Mago's issues through LevelMapping.
  */
 final readonly class PhpstanLevelParityChecker
 {
@@ -64,56 +62,6 @@ final readonly class PhpstanLevelParityChecker
             $codes[$finding->check] ??= $this->mapping->codesFor($finding->check, $level, $parameters->flags, $parameters->treatPhpDocTypesAsCertain);
         }
 
-        // Same line first, for every error, then nodes spanning the line: an error must not take, through
-        // a multi-line node, the issue another error has on its own line.
-        $pairs = [];
-        $taken = [];
-        foreach ([true, false] as $sameLine) {
-            foreach ($phpstan as $index => $finding) {
-                if (isset($pairs[$index])) {
-                    continue;
-                }
-                foreach ($mago as $candidate => $issue) {
-                    if (!isset($taken[$candidate]) && \in_array($issue->check, $codes[$finding->check], true)
-                        && ($sameLine ? $finding->location() === $issue->location() : $issue->covers($finding))) {
-                        $pairs[$index] = $candidate;
-                        $taken[$candidate] = true;
-
-                        break;
-                    }
-                }
-            }
-        }
-
-        /** @var array<string, array{matched: list<Finding>, matchedMago: list<Finding>, only: list<Finding>}> $byIdentifier */
-        $byIdentifier = [];
-        foreach ($phpstan as $index => $finding) {
-            $byIdentifier[$finding->check] ??= ['matched' => [], 'matchedMago' => [], 'only' => []];
-            if (isset($pairs[$index])) {
-                $byIdentifier[$finding->check]['matched'][] = $finding;
-                $byIdentifier[$finding->check]['matchedMago'][] = $mago[$pairs[$index]];
-            } else {
-                $byIdentifier[$finding->check]['only'][] = $finding;
-            }
-        }
-        ksort($byIdentifier);
-
-        $comparisons = [];
-        foreach ($byIdentifier as $identifier => $group) {
-            $comparisons[] = new Comparison([$identifier], $codes[$identifier], $group['matched'], $group['only'], [], $group['matchedMago']);
-        }
-
-        $magoOnly = [];
-        foreach ($mago as $candidate => $issue) {
-            if (!isset($taken[$candidate])) {
-                $magoOnly[$issue->check][] = $issue;
-            }
-        }
-        ksort($magoOnly);
-        foreach ($magoOnly as $code => $issues) {
-            $comparisons[] = new Comparison([], [$code], [], [], $issues);
-        }
-
-        return $comparisons;
+        return (new CodeMatcher())->compare($phpstan, $mago, $codes);
     }
 }

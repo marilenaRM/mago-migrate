@@ -15,7 +15,7 @@ final readonly class Translation
     /**
      * @param array<string, array<string, bool|int|float|string|list<string>>> $lintRules the `mago lint` rules that take over, with their mago.toml options
      * @param list<string>                                   $analyzerCodes    the `mago analyze` issue codes that take over
-     * @param array<string, bool>                            $analyzerSettings [analyzer] settings those codes need
+     * @param array<string, bool|list<string>>               $analyzerSettings [analyzer] settings those codes need
      * @param list<string>                                   $notes
      * @param list<string>                                   $extensionCodes   the issue codes of Mago extension rules that take over
      * @param array<string, bool|int|string>                 $formatterSettings [formatter] settings of `mago fmt` that take over

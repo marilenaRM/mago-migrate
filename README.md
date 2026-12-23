@@ -11,12 +11,13 @@ A configuration file can be translated in seconds. What the translation does not
 the new tool agrees with the old one. So `mago-migrate` does both: it writes the `mago.toml`, then runs
 both tools on your code and lists, rule by rule, the findings only one of them reports.
 
-Four sources are supported: PHPMD, whose rules become `mago lint` and `mago analyze` checks,
+Six sources are supported: PHPMD, whose rules become `mago lint` and `mago analyze` checks,
 PHP-CS-Fixer, whose fixers become `mago fmt` settings and `mago lint` fixes, Deptrac, whose layers
 become `mago guard` restrictions, and phpArkitect, whose rules become `mago guard` rules and an
 analyzer plugin. A PHPStan configuration's level becomes `mago analyze`'s own checks, and its
 custom rules run unchanged inside `mago analyze` through
-[mago-phpstan-bridge](https://github.com/marilenaRM/mago-phpstan-bridge).
+[mago-phpstan-bridge](https://github.com/marilenaRM/mago-phpstan-bridge). A Psalm configuration becomes
+`mago analyze` and `mago lint` checks.
 
 ## Usage
 
@@ -64,6 +65,14 @@ the `mago.toml` are relative to its own directory, which Mago runs from: it may 
 ```bash
 bin/mago-migrate phparkitect phparkitect.php --output=mago.toml --report=MIGRATION.md
 bin/mago-migrate parity phparkitect phparkitect.php --report=PARITY.md
+```
+
+Translate a Psalm configuration (Psalm need not be installed), and compare (it must be). The paths are relative to the directory of
+the `mago.toml`, which must hold the code:
+
+```bash
+bin/mago-migrate psalm psalm.xml --output=mago.toml --report=MIGRATION.md
+bin/mago-migrate parity psalm psalm.xml --report=PARITY.md
 ```
 
 `--include=vendor` lets Mago read your dependencies for their types without reporting on them. The
@@ -503,6 +512,74 @@ tool. With a stricter one (8 rules: 2 restrictions, 2 perimeter rules, 4 plugin 
 checked), both tools report the same 118 findings; Mago reports 3 more, all native property types
 under a generic `@var` (`PriorityQueue<…>`). phpArkitect took about 15 s, `mago guard` about 0.2 s and
 `mago analyze` about 2.3 s with the plugin (0.5 s without).
+
+## Psalm issues as `mago analyze` codes
+
+`mago-migrate psalm` reads the `psalm.xml` as Psalm 7 does and works out, for each issue, where Psalm
+fails on it: its handler, that of its parent issue (`InvalidArgument` also decides for
+`PossiblyNullArgument`), or else the `errorLevel`, and the option that turns the issue on. Every issue left
+becomes a Mago code or linter rule through the table of [docs/psalm.md](docs/psalm.md), with the
+`[analyzer]` settings it needs. Mago's other analyzer codes are ignored.
+
+| Psalm | Mago |
+|---|---|
+| `projectFiles` | `[source] paths` |
+| `ignoreFiles`, `extraFiles` | `[source] includes`: read for their types, not reported on |
+| `errorLevel`, `issueHandlers` | `[analyzer] ignore`, limited to paths where the handler is; `exclude` for a linter rule |
+| `findUnusedCode`, `ensureOverrideAttribute`, `checkForThrowsDocblock`, `ensureArray*OffsetsExist`… | the `[analyzer]` setting their issues need |
+| `ignoreExceptions` | `unchecked-exceptions`, `unchecked-exception-classes` |
+| `forbiddenFunctions` | the linter's `disallowed-functions` |
+| `phpVersion`, or the `composer.json`'s | `php-version` |
+
+Limits:
+
+- Of Psalm's issues, 93 have no Mago check, among them taint analysis, purity and part of the unused-code
+  checks. The report lists those your configuration fails on.
+- The table was measured on the examples of Psalm's documentation, so every translation is `approximate`:
+  run `parity psalm` on your code.
+- Psalm 7.48 enables plugins on its own for Symfony, Doctrine, PHPUnit, Mockery and Laravel. Mago has none
+  of them; the report lists yours.
+- Mago asks for `#[Override]` from PHP 8.3 only, Psalm at any `phpVersion`.
+- Several issues share a Mago code, which stays on while Psalm fails on one of them. The report lists them.
+- Mago cannot make an exception to an ignored path. When an issue is an error again below a suppressed
+  directory, the rest of that directory is listed as it is today: migrate again when it changes.
+- What a handler says of a class, method, function, property, constant or variable (`<referencedClass>`…)
+  is listed, not translated, as are plugins, stubs, the baseline and the options Mago has no setting for.
+- `info` counts as ignored, since it does not make Psalm fail. Mago does not read `@psalm-suppress`.
+
+On the project of `tests/Fixtures/psalm`, Mago reports what Psalm 7.48.2 fails on, line for line. That
+checks the paths and the options on four issues, not the whole table.
+
+### What the parity run found on Kimai
+
+`parity psalm` runs Psalm without its baseline, Mago with the migrated configuration, and pairs what Psalm
+fails on with Mago's issues by file and line. One Mago issue may stand for several Psalm issues on its line. An
+issue Psalm reports on a declaration (`InvalidReturnType`, `MissingConstructor`…) is paired by the method or class
+both messages name.
+
+Kimai has no `psalm.xml`: its `src/` (1095 files) ran with a minimal one, Psalm 7.48.2 and Mago 1.67.0, on
+4 cores. "Mapped" issues have a Mago code in the table:
+
+| Configuration | Psalm errors | Matched | Psalm only (mapped / unmapped) | Mago only | Psalm | Mago |
+|---|---|---|---|---|---|---|
+| level 1, PHP 8.2, unused code | 7582 | 2611 | 3326 / 1645 | 1937 | 22.1 s | 1.2 s |
+| level 3, PHP 8.2 | 2498 | 680 | 1770 / 48 | 1313 | 19.6 s | 1.5 s |
+| level 3, PHP 8.3 | 2498 | 2073 | 377 / 48 | 1314 | | |
+| level 3, PHP 8.3, `loadLibraryPlugins="false"` | 2410 | 2186 | 216 / 8 | 1202 | | |
+| level 6, PHP 8.2 | 1674 | 45 | 1586 / 43 | 1009 | 20.8 s | 1.2 s |
+
+One run each. 1393 of the errors at every level are `MissingOverrideAttribute`: all matched at PHP 8.3, none at 8.2.
+
+- **Close at level 3** (matched / Psalm only): `PossiblyNullReference` 187/1, `PossiblyNullArrayOffset` 87/0,
+  `NullableReturnStatement` 25/0, `LessSpecificReturnStatement` 24/0, `PossiblyInvalidClone` 19/0,
+  `UndefinedInterfaceMethod` 18/0.
+- **Not close**: `ArgumentTypeCoercion` 3/43 (`string` for a `non-empty-string` parameter of PHP or a library),
+  `InvalidOperand` 6/31, `InvalidArgument` 5/22, `PossiblyNullArgument` 106/45, `TypeDoesNotContainType` 3/14.
+  At level 1: `MixedMethodCall` 155/691, `DeprecatedClass` 201/260, `UnusedProperty` 0/242.
+- **Library plugins**: `MissingTemplateParam` (108) and `InvalidTemplateParam` (44) come from the generics their stubs
+  give Symfony and Doctrine; `QueryBuilderSetParameter` (39) is an issue of the Symfony plugin.
+- **Mago only**: `non-existent-method` 671, nearly all Symfony's `TreeBuilder` chains in
+  `DependencyInjection/Configuration.php`, and `possible-method-access-on-null` 234, as with PHPStan above.
 
 ## Limits
 

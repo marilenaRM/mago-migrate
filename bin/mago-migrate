@@ -25,10 +25,14 @@ use MagoMigrate\Parity\PhpstanLevelParityChecker;
 use MagoMigrate\Parity\PhpstanParityChecker;
 use MagoMigrate\Parity\PhpstanRunner;
 use MagoMigrate\Parity\ProcessRunner;
+use MagoMigrate\Parity\PsalmParityChecker;
+use MagoMigrate\Parity\PsalmRunner;
 use MagoMigrate\Phpmd\PhpmdMigrator;
 use MagoMigrate\Phpstan\BridgeListing;
 use MagoMigrate\Phpstan\Parameters;
 use MagoMigrate\Phpstan\PhpstanMigrator;
+use MagoMigrate\Psalm\ConfigReader as PsalmConfigReader;
+use MagoMigrate\Psalm\PsalmMigrator;
 use MagoMigrate\Report\MarkdownReport;
 
 foreach ([__DIR__.'/../vendor/autoload.php', __DIR__.'/../../../autoload.php'] as $autoload) {
@@ -96,6 +100,17 @@ const USAGE = <<<'TXT'
           Run PHPStan with the configuration and `mago analyze` with the migrated one, and match
           their findings by file and line through the identifier → code table. With the bridge,
           the custom rules are compared on their own, by file, line, identifier and message.
+
+      mago-migrate psalm <psalm.xml> [--include=vendor]... [--mago=bin] [--output=mago.toml] [--report=MIGRATION.md]
+          Translate a Psalm configuration into `mago analyze` and `mago lint` checks: its errorLevel,
+          its options, its issueHandlers, per directory too, and its projectFiles. The paths are
+          relative to the directory of the --output, which Mago runs from and which must hold the
+          code; without --output, to the psalm.xml's.
+
+      mago-migrate parity psalm <psalm.xml> [--include=vendor]... [--workspace=dir] [--psalm=bin] [--mago=bin] [--report=PARITY.md]
+          Run Psalm with the configuration, without its baseline, and Mago with the migrated one,
+          and match what Psalm fails on to Mago's issues by file and line through the issue → code
+          table. The workspace is the directory of the psalm.xml unless --workspace is given.
 
     TXT;
 
@@ -375,6 +390,30 @@ try {
                 [...$bridged, ...$levels],
                 matchedBy: 'file and line, a PHPStan identifier to one of its Mago codes'.([] === $bridged ? '' : '; custom rules by file, line, identifier and message'),
             ));
+
+            exit(0);
+
+        case 2 === count($positional) && 'psalm' === $positional[0]:
+            $config = (new PsalmConfigReader())->read($positional[1]);
+            $output = option($options, 'output');
+            $workspace = null === $output ? $config->directory : (realpath(dirname($output)) ?: throw new InvalidArgumentException(sprintf('The directory of %s does not exist.', $output)));
+            $mago = new MagoRunner(executable(option($options, 'mago')) ?? binary($workspace, 'mago'));
+            $migration = (new PsalmMigrator())->migrate($config, basename($positional[1]), $workspace, $options['include'] ?? (is_dir($workspace.'/vendor') ? ['vendor'] : []), $mago->analyzerCodes());
+            output($output, (new ConfigWriter())->write($migration));
+            if (null !== $report = option($options, 'report')) {
+                output($report, (new MarkdownReport())->render($migration));
+            }
+
+            exit(0);
+
+        case 3 === count($positional) && ['parity', 'psalm'] === array_slice($positional, 0, 2):
+            $file = executable($positional[2]) ?? throw new InvalidArgumentException('No Psalm configuration given.');
+            $config = (new PsalmConfigReader())->read($file);
+            $workspace = executable(option($options, 'workspace')) ?? $config->directory;
+            $mago = new MagoRunner(executable(option($options, 'mago')) ?? binary($workspace, 'mago'));
+            $migration = (new PsalmMigrator())->migrate($config, basename($file), $workspace, $options['include'] ?? (is_dir($workspace.'/vendor') ? ['vendor'] : []), $mago->analyzerCodes());
+            $checker = new PsalmParityChecker(new PsalmRunner(executable(option($options, 'psalm')) ?? binary($workspace, 'psalm')), $mago);
+            output(option($options, 'report'), (new MarkdownReport())->render($migration, $checker->check($migration, $file, $workspace), matchedBy: 'file and line, a Psalm issue to its Mago code'));
 
             exit(0);
 

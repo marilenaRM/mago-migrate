@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MagoMigrate\CsFixer;
 
+use MagoMigrate\Mago\PhpVersion;
 use MagoMigrate\Mapping\Migration;
 use MagoMigrate\Mapping\Translation;
 
@@ -40,7 +41,7 @@ final readonly class CsFixerMigrator
      */
     public function migrate(string $source, array $paths = [], array $includes = [], ?string $composerJson = null): Migration
     {
-        return $this->fromRules($this->reader->read($source), $paths, $includes, null === $composerJson ? null : $this->phpVersion($composerJson));
+        return $this->fromRules($this->reader->read($source), $paths, $includes, null === $composerJson ? null : PhpVersion::lowest($composerJson));
     }
 
     /**
@@ -71,28 +72,6 @@ final readonly class CsFixerMigrator
             'method_argument_space' => \is_string($options['on_multiline'] ?? null) && str_starts_with($options['on_multiline'], 'ensure_single_line'),
             default => null !== $options,
         };
-    }
-
-    /**
-     * The lowest version `require.php` allows, as PHP-CS-Fixer reads it: Mago's formatter would
-     * otherwise print syntax of the latest PHP, such as `new Foo()->bar()` (8.4).
-     */
-    private function phpVersion(string $composerJson): ?string
-    {
-        if (!is_file($composerJson)) {
-            return null;
-        }
-
-        $composer = json_decode((string) file_get_contents($composerJson), true);
-        $constraint = \is_array($composer) && \is_array($composer['require'] ?? null) ? ($composer['require']['php'] ?? null) : null;
-
-        if (!\is_string($constraint) || 0 === preg_match_all('/\d+\.\d+/', $constraint, $matches)) {
-            return null;
-        }
-        $versions = $matches[0];
-        usort($versions, static fn (string $a, string $b): int => version_compare($a, $b));
-
-        return $versions[0];
     }
 
     /**
