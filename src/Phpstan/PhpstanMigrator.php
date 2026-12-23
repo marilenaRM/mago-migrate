@@ -12,11 +12,17 @@ use MagoMigrate\Mapping\Translation;
  * A PHPStan configuration in Mago. The rules of its level become `mago analyze`'s own checks,
  * through LevelMapping: Rust speed, other codes. Its custom rules run unchanged inside
  * `mago analyze`, through mago-phpstan-bridge, at PHP speed. mago-symfony takes over
- * phpstan-symfony; the other phpstan/* extensions are listed as not migrated.
+ * phpstan-symfony, and mago-phpunit phpstan-phpunit; the other phpstan/* extensions are listed as not migrated.
  */
 final readonly class PhpstanMigrator
 {
     public const string EXTENSION_HOST = 'phpstan';
+
+    /** The Mago extensions that take over a phpstan/* one, by the name of their extension host. */
+    public const array COUNTERPARTS = [
+        SymfonyExtension::EXTENSION_HOST => SymfonyExtension::class,
+        PhpunitExtension::EXTENSION_HOST => PhpunitExtension::class,
+    ];
 
     /** Mago prefixes the issue codes of the bridge's analyzer plugin with its identifier. */
     public const string CODE_PREFIX = 'phpstan-bridge/';
@@ -35,10 +41,10 @@ final readonly class PhpstanMigrator
      * @param string|null        $worker   the bridge's worker.php, as Mago starts it: relative to the mago.toml's directory, or absolute
      * @param string             $config   the PHPStan configuration, as the worker reads it: relative to its working directory, or absolute
      * @param string|null        $workingDirectory where Mago starts the worker; the mago.toml's directory when null
-     * @param string|null        $symfonyWorker mago-symfony's worker, written as $worker is; null when the project does not have it
+     * @param array<string, string> $counterparts the workers of the Mago extensions of COUNTERPARTS the project has, by host name, written as $worker is
      * @param list<string>       $magoCodes every `mago analyze` code: those no translation needs are ignored; nothing is ignored when empty
      */
-    public function migrate(Parameters $parameters, ?BridgeListing $listing, string $workspace, ?string $worker, string $config, array $paths = [], array $includes = [], ?string $workingDirectory = null, array $magoCodes = [], ?string $symfonyWorker = null): Migration
+    public function migrate(Parameters $parameters, ?BridgeListing $listing, string $workspace, ?string $worker, string $config, array $paths = [], array $includes = [], ?string $workingDirectory = null, array $magoCodes = [], array $counterparts = []): Migration
     {
         $translations = null === $parameters->level ? [] : $this->mapping->translations($parameters->level, $parameters->flags, $parameters->treatPhpDocTypesAsCertain);
         $unsupported = [];
@@ -57,13 +63,20 @@ final readonly class PhpstanMigrator
         } else {
             $unsupported[] = 'Custom rules: mago-phpstan-bridge is not installed, which runs them inside `mago analyze`.';
         }
-        $symfony = SymfonyExtension::of($parameters, $listing, $symfonyWorker);
-        $translations = [...$translations, ...$symfony?->translations() ?? []];
-        if (null !== $symfony && null === $symfonyWorker) {
-            $unsupported[] = '`phpstan/phpstan-symfony`: without friendsofmago/mago-symfony, Mago has neither its rules nor the types it gives Symfony\'s container, console and forms.';
+        $extensions = [];
+        foreach (self::COUNTERPARTS as $name => $class) {
+            $extension = $class::of($parameters, $listing, $counterparts[$name] ?? null);
+            if (null === $extension) {
+                continue;
+            }
+            $extensions[$name] = $extension;
+            $translations = [...$translations, ...$extension->translations()];
+            if (!isset($counterparts[$name])) {
+                $unsupported[] = $class::recommendation();
+            }
         }
         foreach ($parameters->otherExtensions as $extension) {
-            $unsupported[] = \sprintf('`%s`: neither its rules nor its types are translated.%s', $extension, 'phpstan/phpstan-phpunit' === $extension ? ' friendsofmago/mago-phpunit is its Mago counterpart: install and configure it yourself.' : '');
+            $unsupported[] = \sprintf('`%s`: neither its rules nor its types are translated.', $extension);
         }
         if (null === $parameters->level) {
             // Without a level, PHPStan runs the rules the configuration lists, its own among them: the level table cannot tell which.
@@ -76,9 +89,9 @@ final readonly class PhpstanMigrator
         if ([] !== $ignore) {
             $differences[] = \sprintf('Mago\'s %d other analyzer checks are ignored: no PHPStan rule of this level matches them. Remove a code from `[analyzer] ignore` to keep it.', \count($ignore));
         }
-        [$ignoreErrors, $notTranslated] = $this->ignoreErrors($parameters, $workspace, null !== $symfonyWorker && null !== $symfony);
+        [$ignoreErrors, $notTranslated] = $this->ignoreErrors($parameters, $workspace, array_keys(array_intersect_key($extensions, $counterparts)));
         if (0 !== $notTranslated) {
-            $unsupported[] = \sprintf('%d `ignoreErrors` entries, matched by message or by an identifier without Mago codes: Mago words its issues its own way. Record what Mago reports in a baseline instead: `mago analyze --generate-baseline`.', $notTranslated);
+            $unsupported[] = \sprintf('%d `ignoreErrors` entries, matched by message or by an identifier without `mago analyze` codes: Mago words its issues its own way. Record what Mago reports in a baseline instead: `mago analyze --generate-baseline`.', $notTranslated);
         }
         if ([] !== $ignoreErrors) {
             $differences[] = 'An `ignoreErrors` entry by identifier ignores the identifier\'s Mago codes: a code another identifier shares is ignored for both.';
@@ -105,9 +118,16 @@ final readonly class PhpstanMigrator
 
         $relative = static fn (string $path): string => self::relative($path, $workspace);
         // Mago starts a worker in the mago.toml's directory, taken to be the workspace, unless told otherwise.
-        $symfonyHost = $symfony?->host($relative, $workingDirectory);
-        if (null !== $symfonyHost) {
-            $hosts[SymfonyExtension::EXTENSION_HOST] = $symfonyHost;
+        $extensionIgnore = [];
+        $lintDefaults = [];
+        foreach ($extensions as $name => $extension) {
+            $host = $extension->host($relative, $workingDirectory);
+            if (null !== $host) {
+                $hosts[$name] = $host;
+            }
+            $extensionIgnore = [...$extensionIgnore, ...$extension->ignoredCodes()];
+            $lintDefaults = [...$lintDefaults, ...$extension->lintDefaults()];
+            $differences = [...$differences, ...$extension->differences()];
         }
         // PHPStan still knows the classes of an excluded file, through the autoloader; Mago's excludes
         // take them out of its codebase. A file or directory is read for its types instead, as vendor is.
@@ -123,9 +143,10 @@ final readonly class PhpstanMigrator
             includes: [...$includes, ...array_map($relative, $existing)],
             extensionHosts: $hosts,
             differences: $differences,
-            analyzerIgnore: [...$ignore, ...$symfony?->ignoredCodes() ?? [], ...$ignoreErrors],
+            analyzerIgnore: [...$ignore, ...$extensionIgnore, ...$ignoreErrors],
             // Mago ranks some of these issues below an error; PHPStan fails on all of them, and the rest is ignored.
             analyzerFailLevel: [] === $ignore ? null : 'Note',
+            lintDefaults: $lintDefaults,
         );
     }
 
@@ -133,9 +154,11 @@ final readonly class PhpstanMigrator
      * PHPStan's ignoreErrors by identifier become `[analyzer] ignore` entries for the identifier's
      * Mago codes, in the same paths; those by message cannot be translated.
      *
+     * @param list<key-of<self::COUNTERPARTS>> $counterparts the Mago extensions that run
+     *
      * @return array{list<string|array<string, string|list<string>>>, int} the entries, and how many could not be translated
      */
-    private function ignoreErrors(Parameters $parameters, string $workspace, bool $symfony): array
+    private function ignoreErrors(Parameters $parameters, string $workspace, array $counterparts): array
     {
         $entries = [];
         $notTranslated = 0;
@@ -150,7 +173,7 @@ final readonly class PhpstanMigrator
             $paths = array_map(static fn (string $path): string => self::glob(self::relative($path, $workspace)), [...isset($error['path']) ? [$error['path']] : [], ...$error['paths'] ?? []]);
             $codes = [];
             foreach ($identifiers as $identifier) {
-                $codes = [...$codes, ...$this->mapping->codesFor($identifier, $parameters->level ?? LevelMapping::MAX, $parameters->flags, $parameters->treatPhpDocTypesAsCertain), ...$symfony ? SymfonyExtension::codesFor($identifier) : []];
+                $codes = [...$codes, ...$this->mapping->codesFor($identifier, $parameters->level ?? LevelMapping::MAX, $parameters->flags, $parameters->treatPhpDocTypesAsCertain), ...self::counterpartCodes($identifier, $counterparts)];
             }
             if ([] === $codes) {
                 ++$notTranslated;
@@ -163,6 +186,16 @@ final readonly class PhpstanMigrator
         }
 
         return [$entries, $notTranslated];
+    }
+
+    /**
+     * @param list<key-of<self::COUNTERPARTS>> $counterparts the Mago extensions that run
+     *
+     * @return list<string> their `mago analyze` codes for a PHPStan identifier
+     */
+    public static function counterpartCodes(string $identifier, array $counterparts): array
+    {
+        return array_merge(...array_map(static fn (string $name): array => self::COUNTERPARTS[$name]::codesFor($identifier), $counterparts));
     }
 
     /**

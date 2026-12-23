@@ -6,17 +6,15 @@ namespace MagoMigrate\Phpstan;
 
 use MagoMigrate\Mapping\Status;
 use MagoMigrate\Mapping\Translation;
+use MagoMigrate\Parity\Finding;
 
 /**
  * phpstan/phpstan-symfony in Mago: friendsofmago/mago-symfony gives Mago Symfony's types and
  * checks what phpstan-symfony's rules check. Written as an extension host when the project has it.
  */
-final readonly class SymfonyExtension
+final readonly class SymfonyExtension implements MagoCounterpart
 {
     public const string EXTENSION_HOST = 'symfony';
-
-    /** In the vendor directory. */
-    public const string WORKER = 'friendsofmago/mago-symfony/resources/worker.php';
 
     private const string RULES_NAMESPACE = 'PHPStan\Rules\Symfony\\';
 
@@ -29,7 +27,7 @@ final readonly class SymfonyExtension
     /** What PHPStan reports as an unknown method, from level 2. */
     private const string INVALID_ROOT_NODE = 'symfony-tree-builder-root/invalid-root-node-method';
 
-    private const string PRIVATE_NOTE = 'Mago checks `get()` on Symfony\'s own container, PHPStan on any PSR-11 one; PHPStan checks none in a service subscriber, such as an `AbstractController`.';
+    private const string PRIVATE_NOTE = 'Mago checks `get()` on Symfony\'s own container, PHPStan on any PSR-11 one; PHPStan checks none in a service subscriber, such as an `AbstractController`, nor in a `KernelTestCase`, where Mago reports some.';
     private const string UNKNOWN_NOTE = 'Mago checks `get()` on Symfony\'s own container, PHPStan on any PSR-11 one. Mago also reports a `get()` guarded by `has()`, and does not report one told to return null. Needs `symfony.containerXmlPath`.';
     private const string CONSOLE_NOTE = 'Mago reads `configure()`; PHPStan asks the application `consoleApplicationLoader` returns, and checks nothing without one.';
     private const string DEFINITION_NOTE = 'Mago reports what Symfony rejects at runtime: a default on a required argument or on `VALUE_NONE` too, but not a `float` default nor the types inside an array.';
@@ -55,12 +53,6 @@ final readonly class SymfonyExtension
     ) {
     }
 
-    /**
-     * @param BridgeListing|null $listing knows which rules run; without it, all of them are taken to
-     * @param string|null        $worker  mago-symfony's worker, as Mago starts it; null when the project does not have it
-     *
-     * @return self|null null when the configuration does not include phpstan-symfony
-     */
     public static function of(Parameters $parameters, ?BridgeListing $listing, ?string $worker): ?self
     {
         if (!$parameters->symfony) {
@@ -75,9 +67,26 @@ final readonly class SymfonyExtension
         return new self($rules, $parameters->symfonyContainerXmlPath, $parameters->level, $worker);
     }
 
-    /**
-     * @return list<Translation>
-     */
+    public static function workerFile(): string
+    {
+        return 'friendsofmago/mago-symfony/resources/worker.php';
+    }
+
+    public static function lintRulesFor(string $identifier): array
+    {
+        return [];
+    }
+
+    public static function subject(Finding $finding): ?string
+    {
+        return null;
+    }
+
+    public static function recommendation(): string
+    {
+        return '`phpstan/phpstan-symfony`: without friendsofmago/mago-symfony, Mago has neither its rules nor the types it gives Symfony\'s container, console and forms.';
+    }
+
     public function translations(): array
     {
         $translations = [];
@@ -91,9 +100,6 @@ final readonly class SymfonyExtension
         return $translations;
     }
 
-    /**
-     * @return list<string> what mago-symfony reports and PHPStan does not, with this configuration
-     */
     public function ignoredCodes(): array
     {
         if (null === $this->worker) {
@@ -110,11 +116,16 @@ final readonly class SymfonyExtension
         return $ignored;
     }
 
-    /**
-     * @param callable(string): string $path a path as the mago.toml writes it
-     *
-     * @return array{command: list<string>, environment: array<string, string>, workingDirectory?: string}|null
-     */
+    public function lintDefaults(): array
+    {
+        return [];
+    }
+
+    public function differences(): array
+    {
+        return [];
+    }
+
     public function host(callable $path, ?string $workingDirectory): ?array
     {
         if (null === $this->worker) {
@@ -141,9 +152,6 @@ final readonly class SymfonyExtension
         return $host;
     }
 
-    /**
-     * @return list<string> mago-symfony's codes for a PHPStan identifier
-     */
     public static function codesFor(string $identifier): array
     {
         $codes = [];

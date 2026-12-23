@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "a6b7e1fcc4303ea4f26982119f93457b",
+    "content-hash": "8db53826336a4d5f2eaffeaa67a044dd",
     "packages": [
         {
             "name": "carthage-software/mago",
@@ -1178,6 +1178,58 @@
             "time": "2026-12-02T09:50:32+00:00"
         },
         {
+            "name": "friendsofmago/mago-phpunit",
+            "version": "0.4.2",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/FriendsOfMago/mago-phpunit.git",
+                "reference": "a6c7c945cb5519b6def18a6f6bb3350da32016ca"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/FriendsOfMago/mago-phpunit/zipball/a6c7c945cb5519b6def18a6f6bb3350da32016ca",
+                "reference": "a6c7c945cb5519b6def18a6f6bb3350da32016ca",
+                "shasum": ""
+            },
+            "require": {
+                "carthage-software/mago": "^1.67.0",
+                "composer-runtime-api": "^2.0",
+                "php": "^8.1"
+            },
+            "require-dev": {
+                "phpspec/prophecy-phpunit": "^2.0",
+                "phpunit/phpunit": "^10.5 || ^11.5 || ^12.5.49 || ^13.5.3"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "MagoPHPUnit\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Andrei Mateescu",
+                    "email": "andrei@amateescu.me"
+                }
+            ],
+            "description": "Mago extension for PHPUnit and Prophecy: types for mocks and assertions, test class checks and PHPUnit linter rules.",
+            "keywords": [
+                "mago",
+                "phpunit",
+                "prophecy",
+                "static-analysis"
+            ],
+            "support": {
+                "issues": "https://github.com/FriendsOfMago/mago-phpunit/issues",
+                "source": "https://github.com/FriendsOfMago/mago-phpunit/tree/0.4.2"
+            },
+            "time": "2026-12-22T08:26:17+00:00"
+        },
+        {
             "name": "friendsofmago/mago-symfony",
             "version": "v0.1.0",
             "source": {
@@ -2058,6 +2110,64 @@
                 }
             ],
             "time": "2026-12-04T09:27:29+00:00"
+        },
+        {
+            "name": "phpstan/phpstan-phpunit",
+            "version": "2.1.11",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/phpstan/phpstan-phpunit.git",
+                "reference": "86f22d8de00a3b8ce9e9b8a263679d454376fafc"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/phpstan/phpstan-phpunit/zipball/86f22d8de00a3b8ce9e9b8a263679d454376fafc",
+                "reference": "86f22d8de00a3b8ce9e9b8a263679d454376fafc",
+                "shasum": ""
+            },
+            "require": {
+                "phar-io/version": "^3.2",
+                "php": "^7.4 || ^8.0",
+                "phpstan/phpstan": "^2.4.0"
+            },
+            "conflict": {
+                "phpunit/phpunit": "<7.0"
+            },
+            "require-dev": {
+                "nikic/php-parser": "^5.9",
+                "php-parallel-lint/php-parallel-lint": "^1.2",
+                "phpstan/phpstan-deprecation-rules": "^2.0",
+                "phpstan/phpstan-strict-rules": "^2.0",
+                "phpunit/phpunit": "^9.6",
+                "shipmonk/name-collision-detector": "^2.1"
+            },
+            "type": "phpstan-extension",
+            "extra": {
+                "phpstan": {
+                    "includes": [
+                        "extension.neon",
+                        "rules.neon"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "PHPStan\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "description": "PHPUnit extensions and rules for PHPStan",
+            "keywords": [
+                "static analysis"
+            ],
+            "support": {
+                "issues": "https://github.com/phpstan/phpstan-phpunit/issues",
+                "source": "https://github.com/phpstan/phpstan-phpunit/tree/2.1.11"
+            },
+            "time": "2026-12-11T07:42:07+00:00"
         },
         {
             "name": "phpstan/phpstan-symfony",
