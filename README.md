@@ -260,7 +260,8 @@ The generated `[analyzer]`:
   PHPStan still autoloads their classes; patterns stay excludes.
 
 Not translated: `@phpstan-ignore` comments (write `@mago-expect analysis:<code>`),
-reportUnmatchedIgnoredErrors, and the rules of `phpstan/*` extensions.
+reportUnmatchedIgnoredErrors, and the `phpstan/*` extensions other than phpstan-symfony (below): the
+report lists those the configuration includes.
 
 The parity run starts PHPStan with the project's configuration and `mago analyze` with the migrated
 one, and matches each PHPStan error to a Mago issue in the same file, on the same line or on a node
@@ -279,6 +280,38 @@ collectors…) are listed one by one.
 
 These rules still run at PHP speed: on Kimai, Mago with the bridge on eight workers takes about as long
 as PHPStan on the same rules.
+
+### phpstan-symfony through mago-symfony
+
+[friendsofmago/mago-symfony](https://github.com/FriendsOfMago/mago-symfony) gives Mago the types of
+Symfony's container, console, forms and configuration tree, and checks what phpstan-symfony's six rules
+check. When the configuration includes phpstan-symfony and the project has mago-symfony, `phpstan`
+writes it as an extension host, with `symfony.containerXmlPath` as its container; without it, the
+report recommends it:
+
+```bash
+composer require --dev friendsofmago/mago-symfony
+```
+
+It supports Symfony 6.4 and 7. The six rules are approximate; `tests/Fixtures/phpstan-symfony` shows
+the differences:
+
+- Services: Mago checks `get()` on Symfony's own container, not on a PSR-11 one, and reports a
+  `get()` guarded by `has()`.
+- Console arguments and options: Mago reads `configure()`, so it needs no `consoleApplicationLoader`,
+  and also checks the projects that set none.
+- Default values: Mago reports what Symfony rejects at runtime, a default on `VALUE_NONE` included,
+  but not a `float` default nor the types inside an array.
+
+On Kimai's `src/` at level 9, PHPStan with phpstan-symfony and without ignoreErrors:
+
+| Mago | Matched | PHPStan only | Mago only | of which `non-existent-method` |
+|---|---|---|---|---|
+| without mago-symfony | 869 | 743 | 2577 | 687 |
+| with mago-symfony | 870 | 742 | 1510 | 0 |
+
+The gain is in the types: the `TreeBuilder` chains no longer raise an issue, and
+`possible-method-access-on-null` goes from 323 to 95. Neither tool found anything for the six rules there.
 
 ### What the parity run found on Kimai
 

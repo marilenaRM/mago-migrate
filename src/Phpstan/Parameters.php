@@ -20,6 +20,9 @@ final readonly class Parameters
      * @param list<string>                                                                                                           $excludePaths absolute, or patterns
      * @param list<string|array{message?: string, messages?: list<string>, identifier?: string, identifiers?: list<string>, path?: string, paths?: list<string>, count?: int}> $ignoreErrors
      * @param array<string, bool>                                                                                                    $flags        of FLAGS
+     * @param bool                                                                                                                   $symfony      whether phpstan/phpstan-symfony is included
+     * @param string|null                                                                                                            $symfonyContainerXmlPath the compiled container phpstan-symfony reads, absolute
+     * @param list<string>                                                                                                           $otherExtensions the other phpstan/* extensions included, by package name
      */
     public function __construct(
         public ?int $level,
@@ -29,6 +32,9 @@ final readonly class Parameters
         public bool $treatPhpDocTypesAsCertain = true,
         public bool $reportUnmatchedIgnoredErrors = true,
         public array $flags = [],
+        public bool $symfony = false,
+        public ?string $symfonyContainerXmlPath = null,
+        public array $otherExtensions = [],
     ) {
     }
 
@@ -68,6 +74,10 @@ final readonly class Parameters
         /** @var list<string|array{message?: string, messages?: list<string>, identifier?: string, identifiers?: list<string>, path?: string, paths?: list<string>, count?: int}> $ignoreErrors */
         $ignoreErrors = $parameters['ignoreErrors'] ?? [];
 
+        // An extension declares its own parameters: that is how PHPStan's dump tells it is included.
+        /** @var array{containerXmlPath?: string|null} $symfony */
+        $symfony = $parameters['symfony'] ?? [];
+
         return new self(
             self::level($parameters['level'] ?? null),
             $paths,
@@ -77,6 +87,14 @@ final readonly class Parameters
             false !== ($parameters['treatPhpDocTypesAsCertain'] ?? true),
             false !== ($parameters['reportUnmatchedIgnoredErrors'] ?? true),
             $flags,
+            isset($parameters['symfony']),
+            $symfony['containerXmlPath'] ?? null,
+            array_keys(array_filter([
+                'phpstan/phpstan-doctrine' => isset($parameters['doctrine']),
+                'phpstan/phpstan-phpunit' => isset($parameters['phpunit']),
+                'phpstan/phpstan-strict-rules' => true === ($parameters['strictRulesInstalled'] ?? false),
+                'phpstan/phpstan-deprecation-rules' => true === ($parameters['deprecationRulesInstalled'] ?? false),
+            ])),
         );
     }
 

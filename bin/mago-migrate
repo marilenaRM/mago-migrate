@@ -31,6 +31,7 @@ use MagoMigrate\Phpmd\PhpmdMigrator;
 use MagoMigrate\Phpstan\BridgeListing;
 use MagoMigrate\Phpstan\Parameters;
 use MagoMigrate\Phpstan\PhpstanMigrator;
+use MagoMigrate\Phpstan\SymfonyExtension;
 use MagoMigrate\Psalm\ConfigReader as PsalmConfigReader;
 use MagoMigrate\Psalm\PsalmMigrator;
 use MagoMigrate\Report\MarkdownReport;
@@ -168,6 +169,16 @@ function bridge(string $workspace, ?string $option): string
     }
 
     throw new RuntimeException('mago-phpstan-bridge is not installed; pass --bridge=path/to/worker.php.');
+}
+
+/**
+ * mago-symfony's worker, when the project has it.
+ */
+function symfonyWorker(string $workspace): ?string
+{
+    $worker = $workspace.'/vendor/'.SymfonyExtension::WORKER;
+
+    return is_file($worker) ? $worker : null;
 }
 
 /**
@@ -355,6 +366,7 @@ try {
                 $paths,
                 $options['include'] ?? (is_dir($workspace.'/vendor') ? ['vendor'] : []),
                 magoCodes: $mago->analyzerCodes(),
+                symfonyWorker: null === ($symfony = symfonyWorker($workspace)) ? null : PhpstanMigrator::relative($symfony, $workspace),
             );
             output(option($options, 'output'), (new ConfigWriter())->write($migration));
             if (null !== $report = option($options, 'report')) {
@@ -381,6 +393,7 @@ try {
                 includes: $options['include'] ?? (is_dir($workspace.'/vendor') ? ['vendor'] : []),
                 workingDirectory: $workspace,
                 magoCodes: $mago->analyzerCodes(),
+                symfonyWorker: symfonyWorker($workspace),
             );
             $bridged = null === $listing || [] === $listing->bridged ? [] : (new PhpstanParityChecker($phpstan, $mago))->check($migration, $config, dirname($worker), $workspace);
             $identifiers = array_merge(...array_map(static fn ($comparison): array => $comparison->sourceRules, $bridged));

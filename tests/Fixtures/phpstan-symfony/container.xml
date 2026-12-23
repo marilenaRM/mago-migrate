@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<container xmlns="http://symfony.com/schema/dic/services">
+  <services>
+    <service id="app.public" class="Fixture\LoadedCommand" public="true"/>
+    <service id="app.private" class="Fixture\LoadedCommand" public="false"/>
+  </services>
+</container>
