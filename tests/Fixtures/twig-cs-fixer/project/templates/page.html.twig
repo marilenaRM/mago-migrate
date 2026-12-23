@@ -1,0 +1,9 @@
+{% extends 'base.html.twig' %}
+{% set pageTitle = "Home" %}
+{% block body %}
+    {%include 'menu.html.twig'%}
+    {{ user.bio|raw }}{{ a+b }}
+    {% trans with {'%name%':name} %}hello{% endtrans %}
+
+
+{% endblock %}

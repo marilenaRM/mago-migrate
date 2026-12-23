@@ -97,6 +97,14 @@ final readonly class MagoRunner
     }
 
     /**
+     * @return list<Finding> the `mago twig:lint` issues, on absolute paths; `twig-syntax-error` and `twig-depth-limit` for the templates Mago cannot read
+     */
+    public function twigIssues(string $config, string $workspace): array
+    {
+        return $this->issues('twig:lint', $config, $workspace, null);
+    }
+
+    /**
      * @return list<string> every issue code of `mago analyze`
      */
     public function analyzerCodes(): array

@@ -29,7 +29,9 @@
         "slevomat/coding-standard": "^8.0",
         "squizlabs/php_codesniffer": "^4.0",
         "symfony/console": "^7.4",
-        "symfony/dependency-injection": "^7.4"
+        "symfony/dependency-injection": "^7.4",
+        "symfony/twig-bridge": "^7.4",
+        "vincentlanglet/twig-cs-fixer": "^4.2"
     },
     "autoload": {
         "psr-4": {

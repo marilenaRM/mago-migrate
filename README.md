@@ -11,9 +11,10 @@ A configuration file can be translated in seconds. What the translation does not
 the new tool agrees with the old one. So `mago-migrate` does both: it writes the `mago.toml`, then runs
 both tools on your code and lists, rule by rule, the findings only one of them reports.
 
-Seven sources are supported: PHPMD, whose rules become `mago lint` and `mago analyze` checks,
+Eight sources are supported: PHPMD, whose rules become `mago lint` and `mago analyze` checks,
 PHP-CS-Fixer, whose fixers become `mago fmt` settings and `mago lint` fixes, PHP_CodeSniffer, whose
-sniffs become `mago fmt` settings and `mago lint` rules, Deptrac, whose layers
+sniffs become `mago fmt` settings and `mago lint` rules, Twig-CS-Fixer, whose rules become
+`mago twig:fmt` and `mago twig:lint`, Deptrac, whose layers
 become `mago guard` restrictions, and phpArkitect, whose rules become `mago guard` rules and an
 analyzer plugin. A PHPStan configuration's level becomes `mago analyze`'s own checks, and its
 custom rules run unchanged inside `mago analyze` through
@@ -54,6 +55,15 @@ be installed for both). The paths are the ruleset's `<file>` elements unless `--
 ```bash
 bin/mago-migrate phpcs phpcs.xml --output=mago.toml --report=MIGRATION.md
 bin/mago-migrate parity phpcs phpcs.xml --report=PARITY.md
+```
+
+Translate a Twig-CS-Fixer configuration, or the defaults of a project without one by naming its directory,
+and compare (Twig-CS-Fixer must be installed for both). The paths are the finder's unless `--path` is
+given:
+
+```bash
+bin/mago-migrate twig-cs-fixer .twig-cs-fixer.dist.php --output=mago.toml --report=MIGRATION.md
+bin/mago-migrate parity twig-cs-fixer .twig-cs-fixer.dist.php --report=PARITY.md
 ```
 
 Translate a Deptrac configuration into `mago guard` restrictions and the Deptrac plugin, then compare
@@ -596,6 +606,78 @@ of `DeclareStrictTypes` (1095), `FullyQualifiedGlobalFunctions` (1308), `StaticC
 PHP_CodeSniffer checks Kimai's `src/` for PSR-12 in about 5 s, 1.5 s with 4 processes; `mago fmt --check`
 and `mago lint` take about 0.1 s each.
 
+## Twig-CS-Fixer
+
+A rule becomes `mago twig:fmt`, for spacing, or the `mago twig:lint` rule that reports the same code. The
+project's own Twig-CS-Fixer runs the configuration file, so its standards, its options and its finder
+count as it reads them. Unless the configuration calls `allowNonFixableRules()`, Twig-CS-Fixer never runs
+the rules that fix nothing: they are not migrated, and the report names them.
+
+| Standard | Rules | Equivalent | Approximate | Missing |
+|---|---|---|---|---|
+| `Twig` | 11 | 0 | 11 | 0 |
+| `TwigCsFixer`, the default | 22 | 1 | 13 | 8 |
+| `Symfony` | 14 | 0 | 11 | 3 |
+
+Most are approximate for one reason: Mago does not look inside the tags it does not know, such as `trans`,
+`form_theme` and the project's own. `{%  trans  with {a:b}%}` stays as written.
+`tests/Fixtures/twig-cs-fixer/samples.php` has, for every rule Mago takes over, templates on which both
+tools agree and one that shows the difference.
+
+Mago has nothing for:
+
+- the text outside of Twig tags: tabs (`IndentRule`), trailing spaces, blank lines and the end of the
+  file. `mago twig:fmt` never changes it, as Twig renders it.
+- trailing commas, quoted hash keys and `{name}` for `{name: name}`.
+- file and directory names, and undefined constants (`ValidConstantFunctionRule`).
+
+Keep Twig-CS-Fixer for those, with only those rules.
+
+What the generated configuration sets beyond the rules:
+
+- `[twig.linter] version`, on which some of Mago's rules depend: the Twig version `composer.lock` holds for
+  a composer.json of type `project`, else the lowest one its `require` allows, else the one Twig-CS-Fixer runs with.
+- `level = "Error"` for each rule: Twig-CS-Fixer fails on what it reports, Mago's own level is often lower.
+- `print-width = 1000`: Mago then breaks no line for its length. It also joins a call or a condition
+  written on several lines, but not a hash or an array. At Mago's default, 120, it breaks long tags without
+  adding the trailing comma Twig-CS-Fixer asks for: on Kimai, 240 findings of
+  `TrailingCommaMultiLineRule` instead of 33, from 31 before.
+- `excludes`, from the templates the finder leaves out. A finder may filter with any PHP code: a file it
+  leaves out alone is listed by its name.
+
+`source.paths` is shared with Mago's PHP commands: in a `mago.toml` that already has one, add the template
+directories to it.
+
+### What the parity run found on Kimai
+
+With the `TwigCsFixer` and `Symfony` standards on Kimai's `templates/` (183 files), which does not use this
+tool, by line:
+
+| Rule | Both | Twig-CS-Fixer only | Mago only |
+|---|---|---|---|
+| `VariableNameRule` | 692 | 2 | 5 |
+| `SingleQuoteRule` | 179 | 0 | 0 |
+| `MacroArgumentNameRule` | 23 | 0 | 0 |
+| `IncludeFunctionRule` | 12 | 0 | 0 |
+
+The two are names that start with `_`, the five are macros imported under a camelCase name. For the formatter:
+
+| Rule | Before | After `mago twig:fmt` |
+|---|---|---|
+| `PunctuationSpacingRule` | 69 | 0 |
+| `OperatorSpacingRule` | 45 | 1 |
+| `DelimiterSpacingRule` | 32 | 0 |
+| `BlockNameSpacingRule` | 1 | 0 |
+| `TernaryOperatorSpacingRule` | 1 | 0 |
+
+The one left is Mago's own: it prints `user.0.name` as `user.0 .name`, which Twig reads the same. Mago rewrites 46 files (+143/−136 lines).
+
+Of what Mago has nothing for, `HashQuoteRule` reports 458 lines, `FileNameRule` 31, `TrailingCommaMultiLineRule` 31,
+`BlankEOFRule` 12, `DirectoryNameRule` 10, `TrailingSpaceRule` 5 and `EmptyLinesRule` 3.
+
+Twig-CS-Fixer checks these templates in about 1.7 s without its cache; `mago twig:lint` and
+`mago twig:fmt --check` take less than 0.1 s each.
+
 ## Deptrac layers as `mago guard` restrictions
 
 Deptrac allows by default: only a dependency from one layer onto a layer its ruleset does not list is a
@@ -813,7 +895,7 @@ One run each. 1393 of the errors at every level are `MissingOverrideAttribute`: 
   findings would show up as Mago-only in a parity run (Kimai has none, so this is untested).
 - Mago enables many rules by default and `mago analyze` reports type errors PHPMD never looked for;
   the generated `mago.toml` only configures the migrated rules.
-- PHP-CS-Fixer custom fixers and PHP_CodeSniffer custom sniffs are listed, not migrated.
+- PHP-CS-Fixer custom fixers, PHP_CodeSniffer custom sniffs and Twig-CS-Fixer custom rules are listed, not migrated.
 - The rule sets are expanded by the PHP-CS-Fixer mago-migrate installs. The parity command warns when
   the workspace runs another minor version, whose sets may list other fixers.
 - The PHP-CS-Fixer statuses rest on PHP-CS-Fixer's own code samples, a few per fixer. A fixer can
