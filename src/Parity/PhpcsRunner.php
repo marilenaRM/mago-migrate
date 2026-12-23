@@ -17,7 +17,7 @@ final readonly class PhpcsRunner
      * @param string       $directory where PHP_CodeSniffer runs
      * @param list<string> $paths     relative to it, or absolute
      */
-    public function run(string $standard, string $directory, array $paths): PhpcsRun
+    public function run(string $standard, string $directory, array $paths): SourceRun
     {
         // What the ruleset sets for its own runs, such as a report file or a cache, must not apply here.
         $output = $this->process->run(
@@ -43,7 +43,7 @@ final readonly class PhpcsRunner
             foreach ($result['messages'] as $message) {
                 // `Internal.*` messages are about the run, such as a file without PHP code.
                 if (\in_array($message['source'], ['Internal.Exception', 'Internal.Tokenizer.Exception'], true)) {
-                    $aborted[$path] = $message['message'];
+                    $aborted[$path] = 'PHP_CodeSniffer stopped on an error: '.rtrim($message['message'], '.');
                 } elseif (!str_starts_with($message['source'], 'Internal.')) {
                     $findings[] = new Finding($path, $message['line'], implode('.', \array_slice(explode('.', $message['source']), 0, 3)), $message['message']);
                 }
@@ -53,6 +53,6 @@ final readonly class PhpcsRunner
         sort($files);
         usort($findings, static fn (Finding $a, Finding $b): int => [$a->file, $a->line, $a->check] <=> [$b->file, $b->line, $b->check]);
 
-        return new PhpcsRun($files, $findings, $aborted);
+        return new SourceRun($files, $findings, $aborted);
     }
 }

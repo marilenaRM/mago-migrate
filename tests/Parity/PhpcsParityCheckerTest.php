@@ -47,10 +47,10 @@ final class PhpcsParityCheckerTest extends TestCase
             self::assertSame([], $after, $code);
         }
 
-        $report = (new MarkdownReport())->render($migration, sniffs: $parity);
+        $report = (new MarkdownReport())->render($migration, source: $parity);
         self::assertStringContainsString('| Squiz.PHP.Eval | `no-eval` | 1 | 0 | 0 |', $report);
         self::assertMatchesRegularExpression('/\| Squiz\.ControlStructures\.ControlSignature \| equivalent \| \d+ \| 0 \|/', $report);
-        self::assertStringContainsString('PHP_CodeSniffer stopped on 1 files', $report);
+        self::assertStringContainsString('1 files left out of both tables: PHP_CodeSniffer stopped on an error: ', $report);
         self::assertStringContainsString('as `phpcbf` did', $report);
         self::assertStringNotContainsString('PHP-CS-Fixer', $report);
     }

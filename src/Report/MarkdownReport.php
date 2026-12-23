@@ -11,7 +11,7 @@ use MagoMigrate\Parity\Comparison;
 use MagoMigrate\Parity\CsFixerParityChecker;
 use MagoMigrate\Parity\Finding;
 use MagoMigrate\Parity\FormattingParity;
-use MagoMigrate\Parity\PhpcsParity;
+use MagoMigrate\Parity\SourceParity;
 
 final class MarkdownReport
 {
@@ -21,7 +21,7 @@ final class MarkdownReport
      * @param list<Comparison>|null $comparisons null when no parity run was made
      * @param string                $matchedBy   what two findings share to be the same
      */
-    public function render(Migration $migration, ?array $comparisons = null, ?FormattingParity $formatting = null, string $matchedBy = 'file and line', ?PhpcsParity $sniffs = null): string
+    public function render(Migration $migration, ?array $comparisons = null, ?FormattingParity $formatting = null, string $matchedBy = 'file and line', ?SourceParity $source = null): string
     {
         $count = \count($migration->translations);
         $markdown = \sprintf("# Migration of the %s to Mago\n\n", $migration->source);
@@ -40,7 +40,7 @@ final class MarkdownReport
 
         if ([] !== $migration->formatterSettings() || [] !== $this->formatted($migration)) {
             $markdown .= $this->formatterUsage($migration);
-        } elseif ([] === $migration->guardRestrictions() && [] === $migration->guardRules() && [] === $migration->analyzerIgnore) {
+        } elseif (null === $migration->twigVersion && [] === $migration->guardRestrictions() && [] === $migration->guardRules() && [] === $migration->analyzerIgnore) {
             $markdown .= "\nMago enables many more rules by default than the ones migrated here, and `mago analyze` reports type errors the source tool never looked for. Disable what you do not want in the generated mago.toml.\n";
         }
 
@@ -66,7 +66,7 @@ final class MarkdownReport
                 "| %s | %s | %s | %s |\n",
                 $translation->sourceRule,
                 $translation->status->value,
-                $this->cell($this->target($translation)),
+                $this->cell($this->target($translation, null === $migration->twigVersion ? 'fmt' : 'twig:fmt')),
                 $this->cell(implode(' ', $translation->notes)),
             );
         }
@@ -74,8 +74,8 @@ final class MarkdownReport
         if (null !== $comparisons) {
             $markdown .= $this->parity($comparisons, $matchedBy);
         }
-        if (null !== $sniffs) {
-            $markdown .= $this->parity($sniffs->comparisons, $matchedBy).$this->sniffs($migration, $sniffs);
+        if (null !== $source) {
+            $markdown .= $this->parity($source->comparisons, $matchedBy).$this->formattedRules($migration, $source);
         }
 
         if (null !== $formatting) {
@@ -96,46 +96,59 @@ final class MarkdownReport
     private function formatterUsage(Migration $migration): string
     {
         $rules = array_keys($migration->lintRules());
-        $phpcs = $this->isPhpcs($migration);
-        $markdown = "\nMago's formatter prints the whole file: what the configuration leaves free, it formats its own way too. Run the parity command to see how much of your code that changes.\n";
+        [$tool, $fix, $check] = $this->commands($migration);
+        [$lint, $fmt] = null === $migration->twigVersion ? ['mago lint', 'mago fmt'] : ['mago twig:lint', 'mago twig:fmt'];
+        $markdown = \sprintf("\nMago's formatter prints the whole %s: what the configuration leaves free, it formats its own way too. Run the parity command to see how much of your code that changes.\n", null === $migration->twigVersion ? 'file' : 'content of the Twig tags');
         if ([] !== $migration->formatterDefaults) {
-            $markdown .= "\nWhere it can, the generated configuration leaves that code as written: ".$this->options($migration->formatterDefaults).($phpcs ? '.' : '. PHP-CS-Fixer never breaks a line for its length, joins lines or sorts imports unless a fixer asks; lower `print-width` if you want Mago to.')."\n";
+            $markdown .= "\nWhere it can, the generated configuration leaves that code as written: ".$this->options($migration->formatterDefaults).('PHP-CS-Fixer' === $tool ? '. PHP-CS-Fixer never breaks a line for its length, joins lines or sorts imports unless a fixer asks; lower `print-width` if you want Mago to.' : '.')."\n";
         }
-        $markdown .= "\nTo fix the code, as `".($phpcs ? 'phpcbf' : 'php-cs-fixer fix')."` did:\n\n```bash\n";
+        $markdown .= "\nTo fix the code, as `".$fix."` did:\n\n```bash\n";
         if ([] !== $rules) {
-            $markdown .= 'mago lint --fix '.implode(' ', [...CsFixerParityChecker::fixFlags($migration), '--only', implode(',', $rules)])."\n";
+            $markdown .= $lint.' --fix '.implode(' ', [...CsFixerParityChecker::fixFlags($migration), '--only', implode(',', $rules)])."\n";
         }
-        $markdown .= "mago fmt\n```\n\nTo check it, as `".($phpcs ? 'phpcs' : 'php-cs-fixer fix --dry-run')."` did: `mago fmt --check`".([] === $rules ? '' : ' and `mago lint --only '.implode(',', $rules).'`').".\n";
+        $markdown .= $fmt."\n```\n\nTo check it, as `".$check.'` did: `'.$fmt.' --check`'.([] === $rules ? '' : ' and `'.$lint.' --only '.implode(',', $rules).'`').".\n";
 
         return $markdown;
     }
 
-    private function isPhpcs(Migration $migration): bool
+    /**
+     * @return array{string, string, string} the source tool, its command to fix the code and the one to check it
+     */
+    private function commands(Migration $migration): array
     {
-        return str_starts_with($migration->source, 'PHP_CodeSniffer');
+        return match (true) {
+            null !== $migration->twigVersion => ['Twig-CS-Fixer', 'twig-cs-fixer fix', 'twig-cs-fixer lint'],
+            str_starts_with($migration->source, 'PHP_CodeSniffer') => ['PHP_CodeSniffer', 'phpcbf', 'phpcs'],
+            default => ['PHP-CS-Fixer', 'php-cs-fixer fix', 'php-cs-fixer fix --dry-run'],
+        };
     }
 
-    private function sniffs(Migration $migration, PhpcsParity $parity): string
+    private function formattedRules(Migration $migration, SourceParity $parity): string
     {
+        [$tool] = $this->commands($migration);
+        $twig = null !== $migration->twigVersion;
         $markdown = \sprintf(
-            "\n### Formatting\n\nWhat PHP_CodeSniffer reports for the sniffs the formatter takes over, on the %d files, then on a copy `mago fmt` ran on. Mago changes %d files (%d lines added, %d removed).\n",
+            "\n### Formatting\n\nWhat %s reports for the %s the formatter takes over, on the %d files, then on a copy `%s` ran on. Mago changes %d files (%d lines added, %d removed).\n",
+            $tool,
+            $twig ? 'rules' : 'sniffs',
             $parity->files,
+            $twig ? 'mago twig:fmt' : 'mago fmt',
             \count($parity->changedFiles),
             $parity->addedLines,
             $parity->removedLines,
         );
         foreach (array_count_values($parity->aborted) as $message => $count) {
-            $markdown .= \sprintf("\nPHP_CodeSniffer stopped on %d files, left out of both tables: %s\n", $count, $this->cell(trim((string) $message)));
+            $markdown .= \sprintf("\n%d files left out of both tables: %s.\n", $count, $this->cell(trim((string) $message)));
         }
         if ([] === $parity->formatted) {
-            return $markdown."\nPHP_CodeSniffer reports nothing, before or after.\n";
+            return $markdown."\n".$tool." reports nothing, before or after.\n";
         }
 
         $statuses = [];
         foreach ($migration->translations as $translation) {
             $statuses[$translation->sourceRule] = $translation->status->value;
         }
-        $markdown .= "\n| Sniff | Status | Before | After |\n|---|---|---|---|\n";
+        $markdown .= "\n| ".($twig ? 'Rule' : 'Sniff')." | Status | Before | After |\n|---|---|---|---|\n";
         foreach ($parity->formatted as $code => [$before, $after]) {
             $markdown .= \sprintf("| %s | %s | %d | %d |\n", $code, $statuses[$code], $before, \count($after));
         }
@@ -250,13 +263,13 @@ final class MarkdownReport
         return str_replace(["\n", '|'], [' ', '\|'], $text);
     }
 
-    private function target(Translation $translation): string
+    private function target(Translation $translation, string $formatter): string
     {
         if ([] !== $translation->lintRules) {
             $targets = [];
             foreach ($translation->lintRules as $rule => $options) {
                 $options = array_diff_key($options, ['enabled' => true, 'level' => true]);
-                $targets[] = '`lint:'.$rule.'`'.([] === $options ? '' : ' '.$this->options($options));
+                $targets[] = (str_starts_with($rule, 'twig-') ? '`twig:lint:' : '`lint:').$rule.'`'.([] === $options ? '' : ' '.$this->options($options));
             }
 
             return implode(', ', $targets);
@@ -282,7 +295,7 @@ final class MarkdownReport
         }
 
         if (Status::Missing !== $translation->status) {
-            return '`fmt`'.([] === $translation->formatterSettings ? '' : ' '.$this->options($translation->formatterSettings));
+            return '`'.$formatter.'`'.([] === $translation->formatterSettings ? '' : ' '.$this->options($translation->formatterSettings));
         }
 
         return '—';

@@ -25,6 +25,10 @@ final class ConfigWriter
             $toml .= [] === $migration->includes ? '' : 'includes = '.$this->value($migration->includes)."\n";
         }
 
+        if (null !== $migration->twigVersion) {
+            return $toml.$this->twig($migration, $migration->twigVersion);
+        }
+
         $lintRules = $migration->lintRules();
         $restrictions = $migration->guardRestrictions();
         $perimeterRules = $migration->guardRules();
@@ -108,6 +112,26 @@ final class ConfigWriter
         }
 
         return $toml;
+    }
+
+    private function twig(Migration $migration, string $version): string
+    {
+        $excludes = [] === $migration->excludes ? '' : 'excludes = '.$this->value($migration->excludes)."\n";
+        $toml = "\n[twig.linter]\nversion = ".$this->string($version)."\n".$excludes;
+        if ([] !== $migration->lintRules()) {
+            $toml .= "\n[twig.linter.rules]\n";
+            foreach ($migration->lintRules() as $rule => $options) {
+                // The issue codes start with `twig-`, the settings do not.
+                $toml .= preg_replace('/^twig-/', '', $rule).' = '.$this->inlineTable($options)."\n";
+            }
+        }
+
+        $settings = '';
+        foreach ($migration->formatterSettings() as $setting => $value) {
+            $settings .= $setting.' = '.$this->value($value)."\n";
+        }
+
+        return $toml.('' === $settings.$excludes ? '' : "\n[twig.formatter]\n".$excludes.$settings);
     }
 
     /**

@@ -1,0 +1,7 @@
+{
+    "name": "acme/app",
+    "type": "project",
+    "require": {
+        "twig/twig": "^2.12|^3.0"
+    }
+}

@@ -28,6 +28,7 @@ final readonly class Migration
      * @param list<string|array<string, string|list<string>>> $analyzerIgnore `[analyzer] ignore` entries: a code, or a code, a pattern and paths
      * @param string|null       $analyzerFailLevel `[analyzer] minimum-fail-level`: null for Mago's, which passes with warnings
      * @param array<string, array<string, bool|int|float|string|list<string>>> $lintDefaults `[linter.rules]` entries no translation asks for, such as an extension's own rules to turn off
+     * @param string|null       $twigVersion  the oldest Twig version the templates run on, for a migration to `mago twig:lint` and `mago twig:fmt`: its lint rules, formatter settings and excludes are theirs. Null for the PHP tools
      */
     public function __construct(
         public string $source,
@@ -45,6 +46,7 @@ final readonly class Migration
         public array $analyzerIgnore = [],
         public ?string $analyzerFailLevel = null,
         public array $lintDefaults = [],
+        public ?string $twigVersion = null,
     ) {
     }
 
@@ -97,7 +99,7 @@ final readonly class Migration
      */
     public function withPaths(array $paths): self
     {
-        return new self($this->source, $this->translations, $this->unsupported, $this->excludes, $paths, $this->includes, $this->extensionHosts, $this->formatterDefaults, $this->phpVersion, $this->differences, $this->guardBaseline, $this->perimeterDefaults, $this->analyzerIgnore, $this->analyzerFailLevel, $this->lintDefaults);
+        return new self($this->source, $this->translations, $this->unsupported, $this->excludes, $paths, $this->includes, $this->extensionHosts, $this->formatterDefaults, $this->phpVersion, $this->differences, $this->guardBaseline, $this->perimeterDefaults, $this->analyzerIgnore, $this->analyzerFailLevel, $this->lintDefaults, $this->twigVersion);
     }
 
     /**
@@ -107,7 +109,7 @@ final readonly class Migration
      */
     public function withGuardBaseline(?string $file, array $unsupported, array $differences): self
     {
-        return new self($this->source, $this->translations, $unsupported, $this->excludes, $this->paths, $this->includes, $this->extensionHosts, $this->formatterDefaults, $this->phpVersion, [...$this->differences, ...$differences], $file ?? $this->guardBaseline, $this->perimeterDefaults, $this->analyzerIgnore, $this->analyzerFailLevel, $this->lintDefaults);
+        return new self($this->source, $this->translations, $unsupported, $this->excludes, $this->paths, $this->includes, $this->extensionHosts, $this->formatterDefaults, $this->phpVersion, [...$this->differences, ...$differences], $file ?? $this->guardBaseline, $this->perimeterDefaults, $this->analyzerIgnore, $this->analyzerFailLevel, $this->lintDefaults, $this->twigVersion);
     }
 
     /**
@@ -115,7 +117,7 @@ final readonly class Migration
      */
     public function withExtensionHosts(array $extensionHosts): self
     {
-        return new self($this->source, $this->translations, $this->unsupported, $this->excludes, $this->paths, $this->includes, $extensionHosts, $this->formatterDefaults, $this->phpVersion, $this->differences, $this->guardBaseline, $this->perimeterDefaults, $this->analyzerIgnore, $this->analyzerFailLevel, $this->lintDefaults);
+        return new self($this->source, $this->translations, $this->unsupported, $this->excludes, $this->paths, $this->includes, $extensionHosts, $this->formatterDefaults, $this->phpVersion, $this->differences, $this->guardBaseline, $this->perimeterDefaults, $this->analyzerIgnore, $this->analyzerFailLevel, $this->lintDefaults, $this->twigVersion);
     }
 
     /**
