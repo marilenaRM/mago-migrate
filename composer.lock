@@ -1334,18 +1334,21 @@
             "source": {
                 "type": "git",
                 "url": "https://github.com/marilenaRM/mago-phpstan-bridge.git",
-                "reference": "b54055aa21e8c8ebdfafe20d889749c18e505954"
+                "reference": "25aeba6145d93fd06dc7591edaa7d0efdfee0e8f"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/marilenaRM/mago-phpstan-bridge/zipball/b54055aa21e8c8ebdfafe20d889749c18e505954",
-                "reference": "b54055aa21e8c8ebdfafe20d889749c18e505954",
+                "url": "https://api.github.com/repos/marilenaRM/mago-phpstan-bridge/zipball/25aeba6145d93fd06dc7591edaa7d0efdfee0e8f",
+                "reference": "25aeba6145d93fd06dc7591edaa7d0efdfee0e8f",
                 "shasum": ""
             },
             "require": {
                 "carthage-software/mago": "^1.67",
                 "php": ">=8.3",
                 "phpstan/phpstan": "^2.4"
+            },
+            "require-dev": {
+                "spaze/phpstan-disallowed-calls": "^4.15"
             },
             "default-branch": true,
             "type": "library",
@@ -1364,7 +1367,8 @@
                     "phpstan analyse"
                 ],
                 "parity": [
-                    "@php bin/compare.php fixtures"
+                    "@php bin/compare.php fixtures",
+                    "@php bin/compare.php fixtures-disallowed-calls"
                 ],
                 "qa": [
                     "@stan",
@@ -1379,7 +1383,7 @@
                 "source": "https://github.com/marilenaRM/mago-phpstan-bridge/tree/main",
                 "issues": "https://github.com/marilenaRM/mago-phpstan-bridge/issues"
             },
-            "time": "2026-12-21T09:22:58+00:00"
+            "time": "2026-12-23T10:31:06+00:00"
         },
         {
             "name": "nikic/php-parser",
