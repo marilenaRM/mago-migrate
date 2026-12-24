@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<container xmlns="http://symfony.com/schema/dic/services">
+  <services>
+    <service id="Shop\Configured" class="Shop\Configured" public="true">
+      <call method="setLogger"/>
+    </service>
+    <service id="Shop\Built" class="Shop\Built">
+      <factory service="Shop\Configured" method="build"/>
+    </service>
+    <service id="Shop\Removed" class="Shop\Removed">
+      <tag name="container.excluded"/>
+    </service>
+  </services>
+</container>

@@ -1,0 +1,3 @@
+parameters:
+    shop.currency: !php/const Shop\Configured::CURRENCY
+    shop.mode: !php/enum Shop\Mode::Live

@@ -423,6 +423,48 @@ The gain is in the rules: 64 of the 65 mismatches between a property and its col
 last being a second report on a nullable collection. The types change nothing there: Kimai injects its
 repositories. `mago analyze` takes about 1.3 s instead of 0.9 s, the application's boot included.
 
+### dead-code-detector through mago-migrate's own extension
+
+shipmonk/dead-code-detector reads what PHPStan's collectors gather from every file, which
+mago-phpstan-bridge cannot run. `mago-migrate` ships `bin/dead-code-extension` instead, which walks Mago's
+own reference graph; when the configuration includes the detector, `phpstan` writes it as an extension
+host with the detector's settings. It reports the methods, constants and enum cases nothing uses, and the
+properties never read or never written, dead cycles included. What tests alone use counts as dead when
+`usageExcluders.tests` is on.
+
+It knows what Symfony, Doctrine, Twig, PHPUnit, Composer's scripts, PHP and `vendor` use: services of the
+compiled container, routes, listeners, commands, form data, mapped properties, lifecycle callbacks, tests
+and data providers, objects given to a template, implementations of a vendor interface, `@api`.
+
+The extension works without a PHPStan configuration too, in any `mago.toml`:
+
+```toml
+[extension-hosts.dead-code]
+command = ["php", "path/to/mago-migrate/bin/dead-code-extension"]
+environment = { MAGO_MIGRATE_DEAD_CODE = '{"containerXmlPaths":["var/cache/dev/App_KernelDevDebugContainer.xml"]}' }
+```
+
+`{}` stands for no settings. Analyse `src` and `tests` together: Mago knows only the uses in the
+`paths` it analyses.
+
+The differences, which `tests/Fixtures/phpstan-dead-code` shows for the first three:
+
+- Appending to a property, `$this->items[] = $item`, reads it for Mago.
+- `from()` and `tryFrom()` use every case of an enum, even when given a literal value.
+- Mago does not analyse a branch it finds impossible: what only such a branch uses is reported.
+- The detector's providers for Laravel, Eloquent, Blade, Nette, Latte, Behat, PHPBench and phpat, and the
+  project's own usage providers and excluders, have no counterpart. Nor has its automatic removal.
+
+On Kimai's `src/` and `tests/` (1903 files), each dead member reported on its own:
+
+| Matched | PHPStan only | Mago only |
+|---|---|---|
+| 217 | 2 | 7 |
+
+The two are properties only appended to. Of the seven, six carry a `@phpstan-ignore-line` in Kimai, and
+the last is a constant used in an impossible branch. `mago analyze` takes about 2.8 s instead of 0.9 s;
+PHPStan takes about 10 s with the detector's rule alone and no result cache.
+
 ### What the parity run found on Kimai
 
 Kimai's `src/` (1047 files, 8 cores) at its own level 9 and at three others, PHPStan without
