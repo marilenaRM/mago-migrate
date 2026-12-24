@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace MagoMigrate\Phpstan;
 
+use MagoMigrate\Extension\DeadCode\MemberKind;
+use MagoMigrate\Extension\DeadCode\Settings as DeadCodeSettings;
 use MagoMigrate\Extension\Doctrine\Settings;
 use MagoMigrate\Parity\ProcessRunner;
 
@@ -26,6 +28,7 @@ final readonly class Parameters
      * @param list<string>                                                                                                           $otherExtensions the other phpstan/* extensions included, by package name
      * @param array<string, bool>|null                                                                                               $phpunit      phpstan-phpunit's parameters, one per rule; null when it is not included
      * @param Settings|null                                                                                                          $doctrine     phpstan-doctrine's parameters; null when it is not included
+     * @param DeadCodeSettings|null                                                                                                  $deadCode     dead-code-detector's parameters; null when it is not included
      */
     public function __construct(
         public ?int $level,
@@ -41,6 +44,7 @@ final readonly class Parameters
         public ?array $phpunit = null,
         public bool $checkFunctionNameCase = false,
         public ?Settings $doctrine = null,
+        public ?DeadCodeSettings $deadCode = null,
     ) {
     }
 
@@ -112,6 +116,7 @@ final readonly class Parameters
             self::phpunit($parameters['phpunit'] ?? null),
             true === ($parameters['checkFunctionNameCase'] ?? false),
             self::doctrine($parameters),
+            self::deadCode($parameters),
         );
     }
 
@@ -134,6 +139,52 @@ final readonly class Parameters
             $doctrine['allowNullablePropertyForRequiredField'] ?? false,
             $doctrine['ormRepositoryClass'] ?? $doctrine['repositoryClass'] ?? null,
             $toggles['bleedingEdge'] ?? false,
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $parameters
+     */
+    private static function deadCode(array $parameters): ?DeadCodeSettings
+    {
+        if (!isset($parameters['shipmonkDeadCode'])) {
+            return null;
+        }
+        /** @var array{
+         *     trackMixedAccess?: bool|null,
+         *     reportTransitivelyDeadMethodAsSeparateError?: bool,
+         *     detect?: array{deadMethods?: bool, deadConstants?: bool, deadEnumCases?: bool, deadProperties?: array{neverRead?: bool, neverWritten?: bool}},
+         *     usageProviders?: array<string, array{enabled?: bool|null, containerXmlPaths?: list<string>, configDir?: string|null, composerJsonPath?: string|null}>,
+         *     usageExcluders?: array{tests?: array{enabled?: bool, devPaths?: list<string>|null}, usageOverMixed?: array{enabled?: bool}},
+         * } $deadCode
+         */
+        $deadCode = $parameters['shipmonkDeadCode'];
+        /** @var array{containerXmlPath?: string|null} $symfony */
+        $symfony = $parameters['symfony'] ?? [];
+
+        $detect = $deadCode['detect'] ?? [];
+        $ignored = array_keys(array_filter([
+            MemberKind::Method->code() => false === ($detect['deadMethods'] ?? true),
+            MemberKind::Constant->code() => false === ($detect['deadConstants'] ?? true),
+            MemberKind::EnumCase->code() => false === ($detect['deadEnumCases'] ?? true),
+            MemberKind::Read->code() => false === ($detect['deadProperties']['neverRead'] ?? true),
+            MemberKind::Write->code() => false === ($detect['deadProperties']['neverWritten'] ?? true),
+        ]));
+        $providers = $deadCode['usageProviders'] ?? [];
+        $containers = $providers['symfony']['containerXmlPaths'] ?? [];
+        $tests = $deadCode['usageExcluders']['tests'] ?? [];
+
+        return new DeadCodeSettings(
+            $ignored,
+            $deadCode['reportTransitivelyDeadMethodAsSeparateError'] ?? false,
+            true === ($deadCode['usageExcluders']['usageOverMixed']['enabled'] ?? false) || false === ($deadCode['trackMixedAccess'] ?? null),
+            $tests['enabled'] ?? false,
+            $tests['devPaths'] ?? null,
+            // Null leaves it to what the project has installed.
+            array_filter(array_map(static fn (array $provider): ?bool => $provider['enabled'] ?? null, $providers), static fn (?bool $enabled): bool => null !== $enabled),
+            [] === $containers && isset($symfony['containerXmlPath']) ? [$symfony['containerXmlPath']] : $containers,
+            $providers['symfony']['configDir'] ?? null,
+            $providers['composer']['composerJsonPath'] ?? null,
         );
     }
 

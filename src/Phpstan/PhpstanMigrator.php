@@ -12,17 +12,19 @@ use MagoMigrate\Mapping\Translation;
  * A PHPStan configuration in Mago. The rules of its level become `mago analyze`'s own checks,
  * through LevelMapping: Rust speed, other codes. Its custom rules run unchanged inside
  * `mago analyze`, through mago-phpstan-bridge, at PHP speed. mago-symfony takes over
- * phpstan-symfony, mago-phpunit phpstan-phpunit, and an extension of mago-migrate phpstan-doctrine; the other phpstan/* extensions are listed as not migrated.
+ * phpstan-symfony, mago-phpunit phpstan-phpunit, and extensions of mago-migrate phpstan-doctrine and dead-code-detector;
+ * the other phpstan/* extensions are listed as not migrated.
  */
 final readonly class PhpstanMigrator
 {
     public const string EXTENSION_HOST = 'phpstan';
 
-    /** The Mago extensions that take over a phpstan/* one, by the name of their extension host. */
+    /** The Mago extensions that take over a PHPStan one, by the name of their extension host. */
     public const array COUNTERPARTS = [
         SymfonyExtension::EXTENSION_HOST => SymfonyExtension::class,
         PhpunitExtension::EXTENSION_HOST => PhpunitExtension::class,
         DoctrineExtension::EXTENSION_HOST => DoctrineExtension::class,
+        DeadCodeExtension::EXTENSION_HOST => DeadCodeExtension::class,
     ];
 
     /** Mago prefixes the issue codes of the bridge's analyzer plugin with its identifier. */
@@ -57,7 +59,7 @@ final readonly class PhpstanMigrator
             }
             foreach ($listing->skipped as $rule => $reason) {
                 // The bridge's own criterion: PHPStan's rules and its phpstan/* extensions' live in its namespace.
-                if (!str_starts_with($rule, 'PHPStan\\')) {
+                if (!str_starts_with($rule, 'PHPStan\\') && !(DeadCodeExtension::RULE === $rule && null !== $parameters->deadCode)) {
                     $translations[] = Translation::missing($rule, \sprintf('mago-phpstan-bridge leaves it out: %s.', $reason));
                 }
             }

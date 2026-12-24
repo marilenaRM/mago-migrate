@@ -35,6 +35,7 @@ use MagoMigrate\Phpcs\PhpcsMigrator;
 use MagoMigrate\Phpcs\RulesetReader as PhpcsRulesetReader;
 use MagoMigrate\Phpmd\PhpmdMigrator;
 use MagoMigrate\Phpstan\BridgeListing;
+use MagoMigrate\Phpstan\DeadCodeExtension;
 use MagoMigrate\Phpstan\DoctrineExtension;
 use MagoMigrate\Phpstan\Parameters;
 use MagoMigrate\Phpstan\PhpstanMigrator;
@@ -202,7 +203,7 @@ function bridge(string $workspace, ?string $option): string
 }
 
 /**
- * The workers of the Mago extensions the project has that take over a phpstan/* one, by host name.
+ * The workers of the Mago extensions the project has that take over a PHPStan one, by host name.
  *
  * @return array<string, string>
  */
@@ -210,7 +211,9 @@ function counterparts(string $workspace): array
 {
     $workers = array_map(static fn (string $extension): string => $workspace.'/vendor/'.$extension::workerFile(), PhpstanMigrator::COUNTERPARTS);
     // mago-migrate's own, wherever it is installed: Composer's directory in the project may be a link to it.
-    $workers[DoctrineExtension::EXTENSION_HOST] = is_file($workers[DoctrineExtension::EXTENSION_HOST]) ? $workers[DoctrineExtension::EXTENSION_HOST] : __DIR__.'/doctrine-extension';
+    foreach ([DoctrineExtension::EXTENSION_HOST => 'doctrine-extension', DeadCodeExtension::EXTENSION_HOST => 'dead-code-extension'] as $name => $file) {
+        $workers[$name] = is_file($workers[$name]) ? $workers[$name] : __DIR__.'/'.$file;
+    }
 
     return array_filter($workers, is_file(...));
 }

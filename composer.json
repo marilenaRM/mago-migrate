@@ -26,6 +26,7 @@
         "phpstan/phpstan-phpunit": "^2.0",
         "phpstan/phpstan-symfony": "^2.1",
         "phpunit/phpunit": "^12.0",
+        "shipmonk/dead-code-detector": "^1.6",
         "slevomat/coding-standard": "^8.0",
         "squizlabs/php_codesniffer": "^4.0",
         "symfony/console": "^7.4",
@@ -44,6 +45,7 @@
         }
     },
     "bin": [
+        "bin/dead-code-extension",
         "bin/deptrac-extension",
         "bin/doctrine-extension",
         "bin/mago-migrate",

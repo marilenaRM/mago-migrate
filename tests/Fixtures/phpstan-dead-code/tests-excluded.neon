@@ -1,0 +1,15 @@
+includes:
+    - phpstan.neon
+
+parameters:
+    shipmonkDeadCode:
+        reportTransitivelyDeadMethodAsSeparateError: false
+        detect:
+            deadConstants: false
+        usageExcluders:
+            usageOverMixed:
+                enabled: true
+            tests:
+                enabled: true
+                devPaths:
+                    - tests
