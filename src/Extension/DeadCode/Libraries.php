@@ -30,8 +30,9 @@ final readonly class Libraries implements Framework
                 }
             }
         }
-        if ($this->isOn('composer') && is_file('composer.json')) {
-            $this->markScripts($roots, (string) file_get_contents('composer.json'));
+        $composer = $this->settings->composerJson ?? 'composer.json';
+        if ($this->isOn('composer') && is_file($composer)) {
+            $this->markScripts($roots, (string) file_get_contents($composer));
         }
     }
 

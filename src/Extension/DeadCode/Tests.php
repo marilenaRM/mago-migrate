@@ -13,8 +13,7 @@ use Mago\Sdk\Analyzer\ReferenceOrigin;
  */
 final class Tests
 {
-    /** @var list<string> */
-    private readonly array $paths;
+    private readonly Paths $paths;
 
     /** @var array<string, string> */
     private array $functions = [];
@@ -27,8 +26,7 @@ final class Tests
         private readonly Codebase $codebase,
         private readonly Project $project,
     ) {
-        $root = (string) getcwd().'/';
-        $this->paths = array_map(static fn (string $path): string => rtrim(str_starts_with($path, $root) ? substr($path, \strlen($root)) : $path, '/'), $paths ?? self::autoloadDev());
+        $this->paths = new Paths($paths ?? self::autoloadDev());
     }
 
     public function ignoresFrom(ReferenceOrigin $source, string $target): bool
@@ -50,18 +48,7 @@ final class Tests
     {
         $class = substr($target, strpos($target, ' ') + 1, strpos($target, '::') - strpos($target, ' ') - 1);
 
-        return $this->isTest($file) && !$this->isTest((string) ($this->project->classes[$class] ?? null)?->location->file);
-    }
-
-    private function isTest(string $file): bool
-    {
-        foreach ($this->paths as $path) {
-            if ($file === $path || str_starts_with($file, $path.'/')) {
-                return true;
-            }
-        }
-
-        return false;
+        return $this->paths->contain($file) && !$this->paths->contain((string) ($this->project->classes[$class] ?? null)?->location->file);
     }
 
     /**

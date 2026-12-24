@@ -41,12 +41,16 @@ final readonly class DeadCodeExtension implements MagoCounterpart
     private function __construct(
         private Settings $settings,
         private ?string $worker,
+        /** @var list<string> */
+        private array $paths,
+        /** @var list<string> what the mago.toml includes of them, for its types alone */
+        private array $includes,
     ) {
     }
 
     public static function of(Parameters $parameters, ?BridgeListing $listing, ?string $worker): ?self
     {
-        return null === $parameters->deadCode ? null : new self($parameters->deadCode, $worker);
+        return null === $parameters->deadCode ? null : new self($parameters->deadCode, $worker, $parameters->paths, $parameters->excludePaths);
     }
 
     public static function workerFile(): string
@@ -127,7 +131,7 @@ final readonly class DeadCodeExtension implements MagoCounterpart
             static fn (bool $enabled, string $provider): bool => !$enabled || !\in_array($provider, self::ON_BY_DEFAULT, true),
             \ARRAY_FILTER_USE_BOTH,
         );
-        $settings = new Settings($settings->ignored, $settings->separate, $settings->ignoreMixed, $settings->ignoreTests, $settings->testPaths, $providers, $settings->containerXmlPaths, $settings->configDir);
+        $settings = new Settings($settings->ignored, $settings->separate, $settings->ignoreMixed, $settings->ignoreTests, $settings->testPaths, $providers, $settings->containerXmlPaths, $settings->configDir, $settings->composerJson, $this->paths, $this->includes);
         $host = [
             'command' => ['php', $this->worker],
             'environment' => [Plugin::VARIABLE => $settings->withPaths($path)->encode()],

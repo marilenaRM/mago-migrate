@@ -31,6 +31,7 @@ final readonly class UntypedAccesses implements NodeAnalysisHook
             NodeKind::StaticMethodPartialApplication,
             NodeKind::PropertyAccess,
             NodeKind::NullSafePropertyAccess,
+            NodeKind::StaticPropertyAccess,
             NodeKind::ClassConstantAccess,
             NodeKind::Instantiation,
         ];
@@ -43,25 +44,46 @@ final readonly class UntypedAccesses implements NodeAnalysisHook
 
     public function analyze(NodeAnalysisContext $context): void
     {
-        $partial = NodeKind::MethodPartialApplication === $context->node->kind || NodeKind::StaticMethodPartialApplication === $context->node->kind;
-        // What Mago resolved has a type; a partial application always has one.
-        if (!$partial && null !== $context->targetType && !Types::isUntyped($context->targetType)) {
+        match ($context->node->kind) {
+            NodeKind::Instantiation => $this->analyzeInstantiation($context),
+            default => $this->analyzeAccess($context),
+        };
+    }
+
+    /** `new $class`: any constructor, or those of the class its name is known to descend from. */
+    private function analyzeInstantiation(NodeAnalysisContext $context): void
+    {
+        if (1 !== preg_match('/^new\s*[$(]/i', $context->source->getText($context->node))) {
             return;
         }
-        if (NodeKind::Instantiation === $context->node->kind) {
-            // `new $class`: any constructor. Mago follows a class name it knows.
-            if (!$this->ignoreMixed && 1 === preg_match('/^new\s*[$(]/i', $context->source->getText($context->node))) {
+        $type = $context->targetType;
+        if (null === $type || Types::isUntyped($type)) {
+            if (!$this->ignoreMixed) {
                 Accesses::add($context->references, Accesses::UNTYPED, '__construct', MemberKind::Method, $context->source->path, $context->node->span->start);
             }
 
             return;
         }
-        $kinds = match ($context->node->kind) {
-            NodeKind::PropertyAccess, NodeKind::NullSafePropertyAccess => [MemberKind::Read, MemberKind::Write],
-            NodeKind::ClassConstantAccess => [MemberKind::Constant],
+        foreach (Types::classes($type) as $class) {
+            Accesses::add($context->references, Accesses::ANY_MEMBER, $class.'::__construct', MemberKind::Method, $context->source->path, $context->node->span->start);
+        }
+    }
+
+    private function analyzeAccess(NodeAnalysisContext $context): void
+    {
+        $static = NodeKind::StaticPropertyAccess === $context->node->kind;
+        $property = $static || NodeKind::PropertyAccess === $context->node->kind || NodeKind::NullSafePropertyAccess === $context->node->kind;
+        $partial = NodeKind::MethodPartialApplication === $context->node->kind || NodeKind::StaticMethodPartialApplication === $context->node->kind;
+        // What Mago resolved has a type; a partial application always has one.
+        if (!$partial && null !== $context->targetType && !Types::isUntyped($context->targetType)) {
+            return;
+        }
+        $kinds = match (true) {
+            $property => [MemberKind::Read, MemberKind::Write],
+            NodeKind::ClassConstantAccess === $context->node->kind => [MemberKind::Constant],
             default => [MemberKind::Method],
         };
-        $selector = self::selector($context->source->getText($context->node), $kinds[0]);
+        $selector = $static ? self::staticProperty($context->source->getText($context->node)) : self::selector($context->source->getText($context->node), $kinds[0]);
         if (null === $selector) {
             return;
         }
@@ -82,7 +104,7 @@ final readonly class UntypedAccesses implements NodeAnalysisHook
 
         $offset = $context->node->span->start;
         foreach ($kinds as $kind) {
-            if (null !== $name && (null === $type || Types::isUntyped($type)) && !$this->ignoreMixed) {
+            if (null !== $name && (null === $type || Types::isUntyped($type) || Types::isAnyName($type)) && !$this->ignoreMixed) {
                 Accesses::add($context->references, Accesses::UNTYPED, $kind->isProperty() ? '$'.$name : $name, $kind, $context->source->path, $offset);
             }
             if (null === $name && null !== $type) {
@@ -91,6 +113,14 @@ final readonly class UntypedAccesses implements NodeAnalysisHook
                 }
             }
         }
+    }
+
+    /**
+     * @return array{string, string|null}|null the class, and the property's name when it is written
+     */
+    private static function staticProperty(string $code): ?array
+    {
+        return 1 === preg_match('/^(.+)::\s*\$(?:(\w+)|.*)$/s', $code, $match) ? [rtrim($match[1]), ($match[2] ?? '') ?: null] : null;
     }
 
     /**

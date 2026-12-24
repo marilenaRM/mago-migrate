@@ -53,9 +53,23 @@ final readonly class Doctrine implements Framework
     /** The methods a subscriber's `getSubscribedEvents()` names. */
     public static function markNamedIn(Roots $roots, string $class): void
     {
-        preg_match_all('/([\'"])(\w+)\1/', Source::text($roots->project->methods[$class]['getsubscribedevents']->location), $strings);
-        foreach ([$class, ...$roots->project->below($class)] as $subscriber) {
-            foreach ($strings[2] as $method) {
+        $project = $roots->project;
+        $code = Source::text($project->methods[$class]['getsubscribedevents']->location);
+        preg_match_all('/([\'"])(\w+)\1/', $code, $strings);
+        $methods = $strings[2];
+        // Or through a constant: `self::METHOD`.
+        preg_match_all('/([\w\\\\]+)::(\w+)\b(?!\s*\()/', $code, $constants, \PREG_SET_ORDER);
+        foreach ($constants as [, $owner, $constant]) {
+            foreach ($project->named($owner, Member::keyOf(MemberKind::Method, $class, 'getsubscribedevents')) as $named) {
+                foreach ($project->definers(MemberKind::Constant, $named, $constant) as $definer) {
+                    $metadata = $project->constants[$definer][$constant];
+                    $type = $metadata->inferredType ?? $metadata->type?->type;
+                    $methods = [...$methods, ...null === $type ? [] : Types::strings($type)];
+                }
+            }
+        }
+        foreach ([$class, ...$project->below($class)] as $subscriber) {
+            foreach ($methods as $method) {
                 $roots->method($subscriber, $method);
             }
         }

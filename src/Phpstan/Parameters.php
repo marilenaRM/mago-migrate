@@ -154,7 +154,7 @@ final readonly class Parameters
          *     trackMixedAccess?: bool|null,
          *     reportTransitivelyDeadMethodAsSeparateError?: bool,
          *     detect?: array{deadMethods?: bool, deadConstants?: bool, deadEnumCases?: bool, deadProperties?: array{neverRead?: bool, neverWritten?: bool}},
-         *     usageProviders?: array<string, array{enabled?: bool|null, containerXmlPaths?: list<string>, configDir?: string|null}>,
+         *     usageProviders?: array<string, array{enabled?: bool|null, containerXmlPaths?: list<string>, configDir?: string|null, composerJsonPath?: string|null}>,
          *     usageExcluders?: array{tests?: array{enabled?: bool, devPaths?: list<string>|null}, usageOverMixed?: array{enabled?: bool}},
          * } $deadCode
          */
@@ -184,6 +184,7 @@ final readonly class Parameters
             array_filter(array_map(static fn (array $provider): ?bool => $provider['enabled'] ?? null, $providers), static fn (?bool $enabled): bool => null !== $enabled),
             [] === $containers && isset($symfony['containerXmlPath']) ? [$symfony['containerXmlPath']] : $containers,
             $providers['symfony']['configDir'] ?? null,
+            $providers['composer']['composerJsonPath'] ?? null,
         );
     }
 

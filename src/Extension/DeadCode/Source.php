@@ -28,7 +28,7 @@ final class Source
         return false === $start ? '' : substr($before, $start);
     }
 
-    private static function contents(string $file): string
+    public static function contents(string $file): string
     {
         if ($file !== (self::$last[0] ?? null)) {
             self::$last = [$file, is_file($file) ? (string) file_get_contents($file) : ''];

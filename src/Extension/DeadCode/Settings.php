@@ -18,6 +18,9 @@ final readonly class Settings
      * @param array<string, bool> $providers         the frameworks turned on or off; the others are on when their classes exist
      * @param list<string>        $containerXmlPaths Symfony's compiled containers
      * @param string|null         $configDir         Symfony's configuration; `config` when null
+     * @param string|null         $composerJson      whose scripts use the project; `composer.json` when null
+     * @param list<string>        $paths             what a whole analysis covers: nothing is reported when Mago analyses only a part of it
+     * @param list<string>        $includes          what Mago only reads inside these paths
      */
     public function __construct(
         public array $ignored = [],
@@ -28,6 +31,9 @@ final readonly class Settings
         public array $providers = [],
         public array $containerXmlPaths = [],
         public ?string $configDir = null,
+        public ?string $composerJson = null,
+        public array $paths = [],
+        public array $includes = [],
     ) {
     }
 
@@ -45,6 +51,9 @@ final readonly class Settings
             $this->providers,
             array_map($path, $this->containerXmlPaths),
             null === $this->configDir ? null : $path($this->configDir),
+            null === $this->composerJson ? null : $path($this->composerJson),
+            array_map($path, $this->paths),
+            array_map($path, $this->includes),
         );
     }
 
@@ -56,7 +65,7 @@ final readonly class Settings
 
     public static function decode(string $json): self
     {
-        /** @var array{ignored?: list<string>, separate?: bool, ignoreMixed?: bool, ignoreTests?: bool, testPaths?: list<string>, providers?: array<string, bool>, containerXmlPaths?: list<string>, configDir?: string} $settings */
+        /** @var array{ignored?: list<string>, separate?: bool, ignoreMixed?: bool, ignoreTests?: bool, testPaths?: list<string>, providers?: array<string, bool>, containerXmlPaths?: list<string>, configDir?: string, composerJson?: string, paths?: list<string>, includes?: list<string>} $settings */
         $settings = json_decode($json, true, flags: \JSON_THROW_ON_ERROR);
 
         return new self(...$settings);

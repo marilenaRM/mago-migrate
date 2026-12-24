@@ -18,6 +18,7 @@ use Mago\Sdk\Analyzer\Type\NamedObjectType;
 use Mago\Sdk\Analyzer\Type\ObjectWithMethodType;
 use Mago\Sdk\Analyzer\Type\ObjectWithPropertyType;
 use Mago\Sdk\Analyzer\Type\ScalarType;
+use Mago\Sdk\Analyzer\Type\ScalarTypeKind;
 use Mago\Sdk\Analyzer\Type\StringType;
 
 final class Types
@@ -29,6 +30,18 @@ final class Types
             if ($atomic instanceof MixedType || $atomic instanceof AnyObjectType || $atomic instanceof ObjectWithMethodType || $atomic instanceof ObjectWithPropertyType
                 || ($atomic instanceof GenericParameterType && self::isUntyped($atomic->constraint))
                 || ($atomic instanceof ScalarType && $atomic->refinement instanceof ClassLikeStringType && null === $atomic->refinement->literal && null === $atomic->refinement->constraint)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Whether the type may be the name of any class: `$class::member` on a string Mago does not know. */
+    public static function isAnyName(Type $type): bool
+    {
+        foreach ($type->atomicTypes as $atomic) {
+            if ($atomic instanceof ScalarType && \in_array($atomic->kind, [ScalarTypeKind::String, ScalarTypeKind::Scalar, ScalarTypeKind::ArrayKey], true) && null === self::literal($atomic)) {
                 return true;
             }
         }

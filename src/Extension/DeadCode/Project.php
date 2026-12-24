@@ -30,6 +30,12 @@ final class Project
     /** @var array<string, ClassLikeMetadata> */
     public array $classes = [];
 
+    /** @var list<string> every class-like of `includes` and of the analysed paths, lowercase */
+    public array $names = [];
+
+    /** @var array<string, true> the files outside the analysed ones that declare a class */
+    public array $otherFiles = [];
+
     /** @var array<string, ClassLikeMetadata> the ancestors, attributes and traits of `vendor` and PHP */
     public array $foreign = [];
 
@@ -58,8 +64,14 @@ final class Project
     {
         foreach (array_chunk($codebase->getClassLikeNames(), self::BATCH) as $names) {
             foreach ($codebase->getMultipleClassLikes($names) as $class) {
-                if (true === $class?->flags->contains(MetadataFlags::USER_DEFINED)) {
+                if (null === $class || $class->flags->contains(MetadataFlags::BUILTIN)) {
+                    continue;
+                }
+                $this->names[] = strtolower($class->name);
+                if ($class->flags->contains(MetadataFlags::USER_DEFINED)) {
                     $this->classes[strtolower($class->name)] = $class;
+                } else {
+                    $this->otherFiles[(string) $class->location->file] = true;
                 }
             }
         }

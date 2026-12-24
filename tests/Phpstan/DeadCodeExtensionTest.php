@@ -16,9 +16,11 @@ use MagoMigrate\Phpstan\DeadCodeExtension;
 use MagoMigrate\Phpstan\Parameters;
 use MagoMigrate\Phpstan\PhpstanMigrator;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Process\Process;
 
 final class DeadCodeExtensionTest extends TestCase
 {
+    private const string PROJECT = __DIR__.'/../Fixtures/dead-code-project';
     private const string WORKER = 'vendor/marilena/mago-migrate/bin/dead-code-extension';
 
     public function testReadsTheDetectorsParameters(): void
@@ -26,12 +28,12 @@ final class DeadCodeExtensionTest extends TestCase
         self::assertNull(Parameters::fromArray(['level' => 6])->deadCode);
         self::assertEquals(new Settings(), Parameters::fromArray(['level' => 6, 'shipmonkDeadCode' => []])->deadCode);
         self::assertEquals(
-            new Settings(['unused-constant', 'never-read-property'], true, true, true, ['/project/tests'], ['symfony' => true, 'vendor' => false], ['/project/var/App.xml'], '/project/config'),
+            new Settings(['unused-constant', 'never-read-property'], true, true, true, ['/project/tests'], ['symfony' => true, 'vendor' => false], ['/project/var/App.xml'], '/project/config', '/project/app/composer.json'),
             Parameters::fromArray(['level' => 6, 'symfony' => ['containerXmlPath' => '/project/var/App.xml'], 'shipmonkDeadCode' => [
                 'trackMixedAccess' => null,
                 'reportTransitivelyDeadMethodAsSeparateError' => true,
                 'detect' => ['deadMethods' => true, 'deadConstants' => false, 'deadEnumCases' => true, 'deadProperties' => ['neverRead' => false, 'neverWritten' => true]],
-                'usageProviders' => ['symfony' => ['enabled' => true, 'configDir' => '/project/config', 'containerXmlPaths' => []], 'twig' => ['enabled' => null], 'vendor' => ['enabled' => false]],
+                'usageProviders' => ['symfony' => ['enabled' => true, 'configDir' => '/project/config', 'containerXmlPaths' => []], 'twig' => ['enabled' => null], 'vendor' => ['enabled' => false], 'composer' => ['composerJsonPath' => '/project/app/composer.json']],
                 'usageExcluders' => ['tests' => ['enabled' => true, 'devPaths' => ['/project/tests']], 'usageOverMixed' => ['enabled' => true]],
             ]])->deadCode,
         );
@@ -39,8 +41,8 @@ final class DeadCodeExtensionTest extends TestCase
 
     public function testRunsTheExtensionWithThoseParameters(): void
     {
-        $settings = new Settings(['unused-constant'], testPaths: ['/project/tests'], providers: ['symfony' => true, 'vendor' => true, 'nette' => true], containerXmlPaths: ['/project/var/App.xml']);
-        $migration = $this->migrate(new Parameters(6, deadCode: $settings), self::WORKER);
+        $settings = new Settings(['unused-constant'], testPaths: ['/project/tests'], providers: ['symfony' => true, 'vendor' => true, 'nette' => true], containerXmlPaths: ['/project/var/App.xml'], composerJson: '/project/app/composer.json');
+        $migration = $this->migrate(new Parameters(6, ['/project/src'], ['/project/src/Kernel.php'], deadCode: $settings), self::WORKER);
 
         self::assertSame([
             'shipmonk.deadMethod' => Status::Approximate,
@@ -49,7 +51,7 @@ final class DeadCodeExtensionTest extends TestCase
             'shipmonk.deadProperty.neverWritten' => Status::Approximate,
         ], $this->rules($migration));
         self::assertEquals(
-            new Settings(['unused-constant'], testPaths: ['tests'], providers: ['symfony' => true], containerXmlPaths: ['var/App.xml']),
+            new Settings(['unused-constant'], testPaths: ['tests'], providers: ['symfony' => true], containerXmlPaths: ['var/App.xml'], composerJson: 'app/composer.json', paths: ['src'], includes: ['src/Kernel.php']),
             Settings::decode($migration->extensionHosts['dead-code']['environment']['MAGO_MIGRATE_DEAD_CODE']),
         );
         self::assertStringContainsString('without a counterpart: nette.', implode("\n", $migration->differences));
@@ -82,7 +84,7 @@ final class DeadCodeExtensionTest extends TestCase
             'shipmonk.deadEnumCase' => ['Configured.php:61'],
             // Only appended to.
             'shipmonk.deadProperty.neverRead' => ['Cart.php:77'],
-        ], $this->differences('phpstan.neon', 32));
+        ], $this->differences('phpstan.neon', 34));
     }
 
     /** Neither what the tests call, nor what is called on `mixed`; dead members are grouped. */
@@ -91,7 +93,67 @@ final class DeadCodeExtensionTest extends TestCase
         self::assertSame([
             'shipmonk.deadEnumCase' => ['Configured.php:61'],
             'shipmonk.deadProperty.neverRead' => ['Cart.php:77'],
-        ], $this->differences('tests-excluded.neon', 34));
+        ], $this->differences('tests-excluded.neon', 38));
+    }
+
+    /** What the other files use is not known then. */
+    public function testReportsNothingOnAPartOfTheProject(): void
+    {
+        $settings = ['paths' => ['src']];
+
+        self::assertContains('src/Shape.php Shop\Shape::area', $this->report($settings));
+        self::assertSame([], $this->report($settings, ['src/Shape.php']));
+        self::assertSame([], $this->report(['paths' => [(string) realpath(self::PROJECT)]], ['src/Shape.php']));
+        // A file the mago.toml only includes is not a missing one.
+        self::assertContains('src/Shape.php Shop\Shape::area', $this->report(['paths' => ['src'], 'includes' => ['src/Legacy.php']], paths: ['src/Shape.php', 'src/Scripts.php'], includes: ['src/Legacy.php']));
+    }
+
+    public function testReadsTheScriptsOfTheComposerJsonGiven(): void
+    {
+        self::assertContains('src/Scripts.php Shop\Scripts::install', $this->report([]));
+        self::assertNotContains('src/Scripts.php Shop\Scripts::install', $this->report(['composerJson' => 'app/composer.json']));
+    }
+
+    /** Any package of Symfony turns its uses on, as in the detector: a console application has no http-kernel. */
+    public function testKnowsSymfonyByAnyOfItsPackages(): void
+    {
+        $symfony = \dirname(__DIR__, 2).'/vendor/symfony/event-dispatcher-contracts';
+
+        self::assertContains('src/Scripts.php Shop\Scripts::onKernelRequest', $this->report([]));
+        self::assertNotContains('src/Scripts.php Shop\Scripts::onKernelRequest', $this->report([], includes: [$symfony]));
+    }
+
+    /**
+     * @param array<string, mixed> $settings
+     * @param list<string>         $files    to analyse alone, of the project's paths
+     * @param list<string>         $includes
+     * @param list<string>         $paths
+     *
+     * @return list<string> the file and the name of each dead member
+     */
+    private function report(array $settings, array $files = [], array $includes = [], array $paths = ['src']): array
+    {
+        $root = \dirname(__DIR__, 2);
+        $config = (string) tempnam(sys_get_temp_dir(), 'dead-code').'.toml';
+        $toml = static fn (array $strings): string => (string) json_encode($strings, \JSON_UNESCAPED_SLASHES);
+        file_put_contents($config, \sprintf(
+            "[source]\npaths = %s\nincludes = %s\n[extension-hosts.dead-code]\ncommand = %s\nworking-directory = %s\nenvironment = { MAGO_MIGRATE_DEAD_CODE = '%s' }\n",
+            $toml($paths),
+            $toml($includes),
+            $toml(['php', $root.'/bin/dead-code-extension']),
+            json_encode(self::PROJECT, \JSON_UNESCAPED_SLASHES),
+            json_encode((object) $settings, \JSON_UNESCAPED_SLASHES),
+        ));
+        try {
+            $process = new Process([$root.'/vendor/bin/mago', '--no-version-check', '--workspace', self::PROJECT, '--config', $config, 'analyze', '--reporting-format', 'short', ...$files], self::PROJECT);
+            $process->run();
+        } finally {
+            unlink($config);
+        }
+        self::assertStringNotContainsString('ERROR', $process->getErrorOutput());
+        preg_match_all('~^(\S+?):\d+:\d+: error\[dead-code/unused-method\]: Method `(.+?)\(\)`~m', $process->getOutput(), $matches, \PREG_SET_ORDER);
+
+        return array_map(static fn (array $match): string => $match[1].' '.$match[2], $matches);
     }
 
     /**

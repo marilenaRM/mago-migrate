@@ -441,11 +441,13 @@ The extension works without a PHPStan configuration too, in any `mago.toml`:
 ```toml
 [extension-hosts.dead-code]
 command = ["php", "path/to/mago-migrate/bin/dead-code-extension"]
-environment = { MAGO_MIGRATE_DEAD_CODE = '{"containerXmlPaths":["var/cache/dev/App_KernelDevDebugContainer.xml"]}' }
+environment = { MAGO_MIGRATE_DEAD_CODE = '{"paths":["src","tests"],"containerXmlPaths":["var/cache/dev/App_KernelDevDebugContainer.xml"]}' }
 ```
 
 `{}` stands for no settings. Analyse `src` and `tests` together: Mago knows only the uses in the
-`paths` it analyses.
+`paths` it analyses. Repeat them in the `paths` setting, as the migration does: the extension then reports
+nothing when Mago analyses only a part of them, with `--staged` or a path. List in `includes` what
+the mago.toml's own `includes` has inside these paths.
 
 The differences, which `tests/Fixtures/phpstan-dead-code` shows for the first three:
 

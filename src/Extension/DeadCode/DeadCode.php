@@ -24,12 +24,12 @@ final readonly class DeadCode implements AfterAnalysisHook
     /** An enum's own methods, which use its cases. */
     private const array ENUM_METHODS = ['cases', 'from', 'tryfrom'];
 
-    /** The frameworks, by provider name, with a class that tells the project has it. */
+    /** The frameworks, by provider name, with the start of a class name that tells the project has one of their packages. */
     private const array MARKERS = [
-        'symfony' => 'Symfony\Component\HttpKernel\KernelInterface',
-        'twig' => 'Twig\Environment',
-        'doctrine' => 'Doctrine\Common\EventManager',
-        'phpunit' => 'PHPUnit\Framework\TestCase',
+        'symfony' => ['symfony\\'],
+        'twig' => ['twig\\', 'symfony\\bridge\\twig\\', 'symfony\\bundle\\frameworkbundle\\'],
+        'doctrine' => ['doctrine\\orm\\', 'doctrine\\common\\eventmanager', 'doctrine\\bundle\\doctrinebundle\\'],
+        'phpunit' => ['phpunit\\framework\\'],
     ];
 
     public function __construct(
@@ -40,6 +40,9 @@ final readonly class DeadCode implements AfterAnalysisHook
     public function afterAnalysis(AfterAnalysisContext $context): void
     {
         $project = new Project($context->codebase);
+        if ($this->isPartial($project)) {
+            return;
+        }
         $members = $project->members();
         $roots = new Roots($project);
 
@@ -49,9 +52,8 @@ final readonly class DeadCode implements AfterAnalysisHook
             'doctrine' => new Doctrine(),
             'phpunit' => new Phpunit(),
         ];
-        foreach ($context->codebase->checkMultipleClassLikesExist(array_values(self::MARKERS)) as $index => $exists) {
-            $name = array_keys(self::MARKERS)[$index];
-            if (!($this->settings->providers[$name] ?? $exists)) {
+        foreach (self::MARKERS as $name => $markers) {
+            if (!($this->settings->providers[$name] ?? self::hasOneOf($project, $markers))) {
                 unset($frameworks[$name]);
             }
         }
@@ -88,6 +90,37 @@ final readonly class DeadCode implements AfterAnalysisHook
             }
             $context->report(Level::Error, $dead[$key]->kind->code(), $issue);
         }
+    }
+
+    /** Whether Mago analyses only a part of the project, as with `--staged` or a path: the uses in the rest are not known. */
+    private function isPartial(Project $project): bool
+    {
+        $analysed = new Paths($this->settings->paths);
+        $read = new Paths(['vendor', ...$this->settings->includes]);
+        foreach (array_keys($project->otherFiles) as $file) {
+            $depth = $analysed->depth($file);
+            if (null !== $depth && $depth > ($read->depth($file) ?? -1)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param list<string> $markers
+     */
+    private static function hasOneOf(Project $project, array $markers): bool
+    {
+        foreach ($project->names as $name) {
+            foreach ($markers as $marker) {
+                if (str_starts_with($name, $marker)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -150,12 +183,22 @@ final readonly class DeadCode implements AfterAnalysisHook
         if (MemberKind::Method === $kind && $source->symbol instanceof MemberIdentifier) {
             $from = strtolower($source->symbol->class);
             // `parent::name()` runs the parent's; `new X` builds an X, but `new static` may build one below.
-            $below = '__construct' === $name ? $from === $class || $project->is($class, $from) : !($from !== $class && $name === $source->symbol->member && $project->is($from, $class));
+            $below = '__construct' === $name
+                ? $from === $class || $project->is($class, $from)
+                : $from === $class || $name !== $source->symbol->member || !$project->is($from, $class) || $this->callsAnother($project, $from, $name);
         } elseif ('__construct' === $name) {
             $below = false;
         }
 
         return $project->reached($kind, $class, $name, $below);
+    }
+
+    /** Whether a method calls the one of the same name on another object, as a composite does, and not only on its parent. */
+    private function callsAnother(Project $project, string $class, string $method): bool
+    {
+        $location = ($project->methods[$class][$method] ?? null)?->location;
+
+        return null !== $location && 1 === preg_match('/(?:->|\$\w+\s*::|\bstatic\s*::)\s*'.$method.'\b|([\'"])'.$method.'\1/i', Source::text($location));
     }
 
     /**
@@ -188,7 +231,7 @@ final readonly class DeadCode implements AfterAnalysisHook
             $named[$member->kind->value.' '.strtolower($member->name)][] = $key;
         }
 
-        foreach (Accesses::all($analysis->references) as [$access, $subject, $kind, $file, $offset]) {
+        foreach ([...Accesses::all($analysis->references), ...(new SourceScan($this->settings->ignoreMixed))->accesses($analysis)] as [$access, $subject, $kind, $file, $offset]) {
             if (Accesses::TEMPLATE === $access) {
                 Twig::markObject($roots, $subject);
             } elseif (Accesses::FORM === $access) {
