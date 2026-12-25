@@ -1,3 +1,4 @@
 /vendor/
+/tests/tools/*/vendor/
 /.phpunit.cache/
 /var/

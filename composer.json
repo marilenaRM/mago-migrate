@@ -50,6 +50,7 @@
         "bin/doctrine-extension",
         "bin/mago-migrate",
         "bin/phparkitect-extension",
+        "bin/phpinsights-extension",
         "bin/phpmd-extension"
     ],
     "config": {

@@ -71,7 +71,7 @@ final class PhpcsMigratorTest extends TestCase
         ]));
 
         self::assertArrayNotHasKey('exclude', $migration->lintRules()['single-class-per-file']);
-        self::assertStringContainsString('The ruleset keeps it from `*/tests/*`; Mago checks these files too.', implode(' ', $migration->translations[0]->notes));
+        self::assertStringContainsString('The configuration keeps it from `*/tests/*`; Mago checks these files too.', implode(' ', $migration->translations[0]->notes));
     }
 
     public function testHiddenWarningsLeaveTheAbsoluteLimit(): void

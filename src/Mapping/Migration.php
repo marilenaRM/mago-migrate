@@ -58,7 +58,12 @@ final readonly class Migration
         $rules = [];
         foreach ($this->translations as $translation) {
             foreach ($translation->lintRules as $rule => $options) {
+                $functions = $rules[$rule]['functions'] ?? null;
                 $rules[$rule] = [...$rules[$rule] ?? [], ...$options];
+                // disallowed-functions: each source rule has functions of its own.
+                if (\is_array($functions) && \is_array($options['functions'] ?? null)) {
+                    $rules[$rule]['functions'] = array_values(array_unique([...$functions, ...$options['functions']]));
+                }
             }
         }
 

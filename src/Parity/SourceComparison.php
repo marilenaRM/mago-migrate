@@ -25,16 +25,22 @@ final readonly class SourceComparison
     /**
      * @param list<Finding> $issues  Mago's, on absolute paths or relative to the workspace, of the migration's codes
      * @param list<string>  $changed files the formatter rewrote
+     * @param list<string>  $fixed   source rules to count before and after too, though a lint rule takes them over: Mago fixed the copy with it
      */
-    public function compare(Migration $migration, SourceRun $before, SourceRun $after, array $issues, array $changed, int $added, int $removed): SourceParity
+    public function compare(Migration $migration, SourceRun $before, SourceRun $after, array $issues, array $changed, int $added, int $removed, array $fixed = []): SourceParity
     {
         $codes = [];
         $formatted = [];
         foreach ($migration->translations as $translation) {
-            $codes[$translation->sourceRule] = $translation->magoCodes();
-            if (Status::Missing !== $translation->status && [] === $translation->magoCodes()) {
+            if (Status::Missing !== $translation->status && ([] === $translation->magoCodes() || \in_array($translation->sourceRule, $fixed, true))) {
                 $formatted[$translation->sourceRule] = [0, []];
+            } else {
+                $codes[$translation->sourceRule] = $translation->magoCodes();
             }
+        }
+        if ([] !== $fixed) {
+            $compared = array_merge(...array_values($codes));
+            $issues = array_filter($issues, static fn (Finding $issue): bool => \in_array($issue->check, $compared, true));
         }
 
         // What a tool reports before it stops on an error says nothing of the rest of the file.

@@ -6,12 +6,16 @@ namespace MagoMigrate\Phpcs;
 
 use MagoMigrate\CsFixer\CsFixerMigrator;
 use MagoMigrate\Mago\PhpVersion;
+use MagoMigrate\Mapping\Combiner;
+use MagoMigrate\Mapping\FileScope;
 use MagoMigrate\Mapping\Migration;
 use MagoMigrate\Mapping\Status;
 use MagoMigrate\Mapping\Translation;
 
 final readonly class PhpcsMigrator
 {
+    public const string SUPPRESSIONS = 'Mago does not read `// phpcs:ignore`, `// phpcs:disable` and `// phpcs:ignoreFile`. For a lint rule, write `// @mago-expect lint:<rule>` above the line instead, or `// @mago-ignore lint:<rule>`; for the formatter, `// @mago-format-ignore-next` or `// @mago-format-ignore-start` and `-end`.';
+
     /** Standards that have a Mago package of their own. */
     private const array PACKAGES = [
         'Drupal' => 'drupal/mago',
@@ -55,11 +59,8 @@ final readonly class PhpcsMigrator
         $translated = [];
         $sniffs = [];
         foreach ($ruleset->sniffs as $sniff) {
-            $standard = $sniff->standard();
-            if (isset(self::PACKAGES[$standard])) {
-                $unsupported[$standard] = \sprintf('The %s standard: %s sets Mago up for it, install that instead of a translation.', $standard, '`'.self::PACKAGES[$standard].'`');
-            } elseif (!\in_array($standard, PhpcsMapping::STANDARDS, true)) {
-                $unsupported[] = $sniff->code;
+            if (null !== $reason = self::unsupported($sniff)) {
+                $unsupported[$reason] = $reason;
             } else {
                 $sniffs[] = $sniff;
                 $translated[] = $this->mapping->translate($sniff, $ruleset);
@@ -76,113 +77,32 @@ final readonly class PhpcsMigrator
 
         return new Migration(
             'PHP_CodeSniffer ruleset '.$ruleset->source,
-            $this->settleConflicts($this->scope($translated, $sniffs)),
+            Combiner::combine($translated, array_map(static fn (Sniff $sniff): FileScope => new FileScope($sniff->excludePatterns, array_map(Pattern::toGlob(...), $sniff->excludePatterns), $sniff->includePatterns), $sniffs)),
             array_values($unsupported),
             $excludes,
             $paths,
             $includes,
-            formatterDefaults: $formats ? $this->defaults($ruleset) : [],
+            formatterDefaults: $formats ? self::formatterDefaults() : [],
             phpVersion: $phpVersion,
             differences: [
-                'Mago does not read `// phpcs:ignore`, `// phpcs:disable` and `// phpcs:ignoreFile`. For a lint rule, write `// @mago-expect lint:<rule>` above the line instead, or `// @mago-ignore lint:<rule>`; for the formatter, `// @mago-format-ignore-next` or `// @mago-format-ignore-start` and `-end`.',
+                self::SUPPRESSIONS,
                 ...($ruleset->warnings ? [] : ['The ruleset hides warnings: a sniff that only warns reports nothing with it, and the Mago rule taking it over still reports.']),
             ],
         );
     }
 
     /**
-     * A sniff the ruleset keeps from some files: a lint rule can leave them out too, unless another
-     * sniff needs the same rule there. The formatter has one setting for every file.
-     *
-     * @param list<Translation> $translations
-     * @param list<Sniff>       $sniffs       one per translation
-     *
-     * @return list<Translation>
+     * @return string|null why a sniff is not migrated, or its code; null when it is
      */
-    private function scope(array $translations, array $sniffs): array
+    public static function unsupported(Sniff $sniff): ?string
     {
-        $scopes = [];
-        foreach ($translations as $index => $translation) {
-            foreach (array_keys($translation->lintRules) as $rule) {
-                $scopes[$rule][] = $sniffs[$index]->excludePatterns;
-            }
-        }
+        $standard = $sniff->standard();
 
-        $scoped = [];
-        foreach ($translations as $index => $translation) {
-            $patterns = $sniffs[$index]->excludePatterns;
-            if (Status::Missing === $translation->status || ([] === $patterns && [] === $sniffs[$index]->includePatterns)) {
-                $scoped[] = $translation;
-
-                continue;
-            }
-
-            $globs = array_map(Pattern::toGlob(...), $patterns);
-            $lintRules = $translation->lintRules;
-            $exact = [] !== $lintRules && [] === $sniffs[$index]->includePatterns && !\in_array(null, $globs, true);
-            foreach (array_keys($lintRules) as $rule) {
-                $exact = $exact && 1 === \count(array_unique($scopes[$rule], \SORT_REGULAR));
-            }
-            if ($exact) {
-                foreach (array_keys($lintRules) as $rule) {
-                    $lintRules[$rule]['exclude'] = array_values(array_filter($globs, \is_string(...)));
-                }
-                $scoped[] = $this->copy($translation, $translation->status, $lintRules, $translation->notes);
-
-                continue;
-            }
-
-            $scoped[] = $this->copy($translation, Status::Approximate, $lintRules, [
-                ...$translation->notes,
-                [] === $patterns
-                    ? \sprintf('The ruleset runs it on %s only; Mago on every file.', $this->code($sniffs[$index]->includePatterns))
-                    : \sprintf('The ruleset keeps it from %s; Mago checks these files too.', $this->code($patterns)),
-            ]);
-        }
-
-        return $scoped;
-    }
-
-    /**
-     * Two sniffs may want the same formatter setting or lint option set two ways: the first one has it.
-     *
-     * @param list<Translation> $translations
-     *
-     * @return list<Translation>
-     */
-    private function settleConflicts(array $translations): array
-    {
-        $settings = [];
-        $settled = [];
-        foreach ($translations as $translation) {
-            $notes = [];
-            foreach ($translation->formatterSettings as $setting => $value) {
-                $settings[$setting] ??= [$value, $translation->sourceRule];
-                if ($value !== $settings[$setting][0]) {
-                    $notes[] = \sprintf('%s sets `%s` the other way.', $settings[$setting][1], $setting);
-                }
-            }
-            $settled[] = [] === $notes ? $translation : $this->copy($translation, Status::Approximate, $translation->lintRules, [...$translation->notes, ...$notes]);
-        }
-
-        return $settled;
-    }
-
-    /**
-     * @param array<string, array<string, bool|int|float|string|list<string>>> $lintRules
-     * @param list<string>                                                     $notes
-     */
-    private function copy(Translation $translation, Status $status, array $lintRules, array $notes): Translation
-    {
-        return new Translation($translation->sourceRule, $status, $lintRules, $translation->analyzerCodes, $translation->analyzerSettings, $notes, formatterSettings: $translation->formatterSettings);
-    }
-
-    /**
-     * @param list<string> $patterns
-     */
-    private function code(array $patterns): string
-    {
-        return '`'.implode('`, `', $patterns).'`';
+        return match (true) {
+            isset(self::PACKAGES[$standard]) => \sprintf('The %s standard: %s sets Mago up for it, install that instead of a translation.', $standard, '`'.self::PACKAGES[$standard].'`'),
+            !\in_array($standard, PhpcsMapping::STANDARDS, true) => $sniff->code,
+            default => null,
+        };
     }
 
     /**
@@ -190,7 +110,7 @@ final readonly class PhpcsMigrator
      *
      * @return array<string, bool|int|string>
      */
-    private function defaults(Ruleset $ruleset): array
+    public static function formatterDefaults(): array
     {
         return [
             'preset' => 'psr-12',

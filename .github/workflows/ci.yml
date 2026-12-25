@@ -27,4 +27,6 @@ jobs:
       # Also downloads the Mago binary for the runner's platform.
       - run: composer install --no-interaction --no-progress --prefer-dist
 
+      # PHP Insights needs PHP_CodeSniffer 3: it has a vendor directory of its own.
+      - run: composer install --no-interaction --no-progress --prefer-dist --working-dir=tests/tools/phpinsights
       - run: composer qa

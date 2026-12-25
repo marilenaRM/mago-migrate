@@ -1,0 +1,14 @@
+{
+    "description": "The PHP Insights the tests run.",
+    "require": {
+        "nunomaduro/phpinsights": "^2.14"
+    },
+    "config": {
+        "allow-plugins": {
+            "dealerdirect/phpcodesniffer-composer-installer": false
+        },
+        "platform": {
+            "php": "8.3.16"
+        }
+    }
+}

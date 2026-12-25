@@ -6,6 +6,9 @@ parameters:
         - bin/mago-migrate
     excludePaths:
         - tests/Fixtures
+        - tests/tools
+        # Runs in PHP Insights, which needs another PHP_CodeSniffer than mago-migrate's.
+        - src/PhpInsights/dump-config.php
     scanFiles:
         # dump-ruleset.php runs in PHP_CodeSniffer, whose classes Composer does not autoload.
         - vendor/squizlabs/php_codesniffer/src/Config.php
