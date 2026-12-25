@@ -10,6 +10,7 @@
         <testsuite name="mago-migrate">
             <directory>tests</directory>
             <exclude>tests/Fixtures</exclude>
+            <exclude>tests/tools</exclude>
         </testsuite>
     </testsuites>
     <php>

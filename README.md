@@ -13,8 +13,8 @@ both tools on your code and lists, rule by rule, the findings only one of them r
 
 Eight sources are supported: PHPMD, whose rules become `mago lint` and `mago analyze` checks,
 PHP-CS-Fixer, whose fixers become `mago fmt` settings and `mago lint` fixes, PHP_CodeSniffer, whose
-sniffs become `mago fmt` settings and `mago lint` rules, Twig-CS-Fixer, whose rules become
-`mago twig:fmt` and `mago twig:lint`, Deptrac, whose layers
+sniffs become `mago fmt` settings and `mago lint` rules, PHP Insights, which runs sniffs, fixers and
+checks of its own, Twig-CS-Fixer, whose rules become `mago twig:fmt` and `mago twig:lint`, Deptrac, whose layers
 become `mago guard` restrictions, and phpArkitect, whose rules become `mago guard` rules and an
 analyzer plugin. A PHPStan configuration's level becomes `mago analyze`'s own checks, and its
 custom rules run unchanged inside `mago analyze` through
@@ -55,6 +55,15 @@ be installed for both). The paths are the ruleset's `<file>` elements unless `--
 ```bash
 bin/mago-migrate phpcs phpcs.xml --output=mago.toml --report=MIGRATION.md
 bin/mago-migrate parity phpcs phpcs.xml --report=PARITY.md
+```
+
+Translate a PHP Insights configuration, or the defaults of a project without one by naming its directory,
+and compare (PHP Insights must be installed for both). It checks the whole project unless `--path` is
+given:
+
+```bash
+bin/mago-migrate phpinsights phpinsights.php --path=src --output=mago.toml --report=MIGRATION.md
+bin/mago-migrate parity phpinsights phpinsights.php --path=src --report=PARITY.md
 ```
 
 Translate a Twig-CS-Fixer configuration, or the defaults of a project without one by naming its directory,
@@ -653,6 +662,80 @@ of `DeclareStrictTypes` (1095), `FullyQualifiedGlobalFunctions` (1308), `StaticC
 PHP_CodeSniffer checks Kimai's `src/` for PSR-12 in about 5 s, 1.5 s with 4 processes; `mago fmt --check`
 and `mago lint` take about 0.1 s each.
 
+## PHP Insights
+
+PHP Insights runs PHP_CodeSniffer sniffs and PHP-CS-Fixer fixers, which go through the two mappings above,
+and checks of its own. The project's own PHP Insights reads the configuration: the preset, `add`, `remove`,
+`config` and `exclude` count as it applies them. A fixer PHP-CS-Fixer deprecated, such as `braces`, is
+translated through those that replaced it.
+
+| Preset | Checks | Equivalent | Approximate | Missing |
+|---|---|---|---|---|
+| `default` | 199 | 75 | 57 | 67 |
+| `symfony` | 199 | 75 | 57 | 67 |
+
+Its own checks:
+
+| Check | Mago |
+|---|---|
+| `CyclomaticComplexityIsHigh`, `MethodCyclomaticComplexityIsHigh` | `cyclomatic-complexity`, approximate |
+| `ForbiddenGlobals` | `no-global` |
+| `ForbiddenUsingGlobals` | `no-global` and `no-request-variable`, approximate |
+| `ForbiddenDefineGlobalConstants` | `disallowed-functions` with `define`, approximate |
+| `ForbiddenNormalClasses`, `ForbiddenFinalClasses`, `ForbiddenTraits`, `ForbiddenSetterSniff` | mago-migrate's PHP Insights extension |
+| `ForbiddenDefineFunctions`, `ForbiddenPrivateMethods` | the same extension, approximate |
+| `SyntaxCheck` | every Mago command |
+| `ClassMethodAverageCyclomaticComplexityIsHigh` | nothing |
+| `ForbiddenSecurityIssues` | nothing: it checks the dependencies, run `composer audit` |
+
+The extension's worker is `vendor/bin/phpinsights-extension`: keep mago-migrate installed in the project to
+use it.
+
+- **Scores**: Mago has none, so `min-quality` and the other requirements are not migrated. A build fails on
+  issues instead; `mago lint --generate-baseline` accepts those there are today.
+- **`exclude`** is text looked for anywhere in a path: `config` also leaves out `src/app-config.php`. The
+  generated globs do the same. They start at each checked path, as Mago matches a glob against the absolute
+  path too: with `**/*var*`, a project under `/var/www` would have no file left. PHP Insights never reads
+  directories named `vendor`, `test` or `tests`; the globs leave them out too.
+- **`exclude` of one check** goes to its lint rule. The formatter and the extension check these files too.
+- Checks of the project's own are listed, not migrated.
+
+### What the parity run found on Kimai
+
+With the `symfony` preset on Kimai's `src/` (1095 files), which does not use this tool, by line, or by file
+for a check that gives no line:
+
+| Check | Both | PHP Insights only |
+|---|---|---|
+| `DeclareStrictTypes` | 1095 | 0 |
+| `ForbiddenSetterSniff` | 561 | 0 |
+| `MethodCyclomaticComplexityIsHigh` | 331 | 2 |
+| `CyclomaticComplexityIsHigh` | 305 | 43 |
+| `StaticClosure` | 224 | 0 |
+| `ForbiddenNormalClasses` | 138 | 0 |
+| `DisallowEmpty` | 83 | 0 |
+| `UnusedParameter` | 35 | 130 |
+| `ForbiddenTraits` | 21 | 0 |
+| `AssignmentInCondition` | 1 | 83 |
+
+`cyclomatic-complexity` has 87 issues of its own, on methods with `??` and on closures. What Mago has
+nothing for is mostly Slevomat's: Yoda comparisons (487), function length (432), type hints and doc comments.
+
+After `mago lint --fix` and `mago fmt`, on a copy:
+
+| Check | Before | After |
+|---|---|---|
+| `Generic.Files.LineLength` | 6117 | 1556 |
+| `Generic.Formatting.SpaceAfterNot` | 1042 | 1 |
+| `PEAR.WhiteSpace.ObjectOperatorIndent` | 663 | 0 |
+| `TrailingArrayComma` | 218 | 0 |
+| `braces` | 127 | 15 |
+| `Generic.Arrays.ArrayIndent` | 14 | 63 |
+| `Generic.WhiteSpace.ArbitraryParenthesesSpacing` | 0 | 84 |
+
+PHP Insights limits lines to 80 characters: Mago breaks the longer ones, and rewrites 796 files. Remove
+`print-width` from the generated configuration, or raise it, to change less.
+
 ## Twig-CS-Fixer
 
 A rule becomes `mago twig:fmt`, for spacing, or the `mago twig:lint` rule that reports the same code. The
@@ -944,7 +1027,7 @@ One run each. 1393 of the errors at every level are `MissingOverrideAttribute`: 
   findings would show up as Mago-only in a parity run (Kimai has none, so this is untested).
 - Mago enables many rules by default and `mago analyze` reports type errors PHPMD never looked for;
   the generated `mago.toml` only configures the migrated rules.
-- PHP-CS-Fixer custom fixers, PHP_CodeSniffer custom sniffs and Twig-CS-Fixer custom rules are listed, not migrated.
+- PHP-CS-Fixer custom fixers, PHP_CodeSniffer custom sniffs, PHP Insights custom insights and Twig-CS-Fixer custom rules are listed, not migrated.
 - The rule sets are expanded by the PHP-CS-Fixer mago-migrate installs. The parity command warns when
   the workspace runs another minor version, whose sets may list other fixers.
 - The PHP-CS-Fixer statuses rest on PHP-CS-Fixer's own code samples, a few per fixer. A fixer can
@@ -955,6 +1038,8 @@ One run each. 1393 of the errors at every level are `MissingOverrideAttribute`: 
 
 ```bash
 composer install
+# PHP Insights needs PHP_CodeSniffer 3; without it, its tests are skipped.
+composer install --working-dir=tests/tools/phpinsights
 vendor/bin/phpunit
 vendor/bin/phpstan analyse
 ```

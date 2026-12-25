@@ -13,6 +13,7 @@ use MagoMigrate\Deptrac\DeptracMigrator;
 use MagoMigrate\Deptrac\Paths;
 use MagoMigrate\Deptrac\SkipBaseline;
 use MagoMigrate\Mago\ConfigWriter;
+use MagoMigrate\Mago\PhpVersion;
 use MagoMigrate\Parity\ArkitectParityChecker;
 use MagoMigrate\Parity\ArkitectRunner;
 use MagoMigrate\Parity\CsFixerParityChecker;
@@ -22,6 +23,8 @@ use MagoMigrate\Parity\MagoRunner;
 use MagoMigrate\Parity\ParityChecker;
 use MagoMigrate\Parity\PhpcsParityChecker;
 use MagoMigrate\Parity\PhpcsRunner;
+use MagoMigrate\Parity\PhpInsightsParityChecker;
+use MagoMigrate\Parity\PhpInsightsRunner;
 use MagoMigrate\Parity\PhpmdRunner;
 use MagoMigrate\Parity\PhpstanLevelParityChecker;
 use MagoMigrate\Parity\PhpstanParityChecker;
@@ -33,6 +36,8 @@ use MagoMigrate\Parity\TwigCsFixerParityChecker;
 use MagoMigrate\Parity\TwigCsFixerRunner;
 use MagoMigrate\Phpcs\PhpcsMigrator;
 use MagoMigrate\Phpcs\RulesetReader as PhpcsRulesetReader;
+use MagoMigrate\PhpInsights\ConfigReader as PhpInsightsConfigReader;
+use MagoMigrate\PhpInsights\PhpInsightsMigrator;
 use MagoMigrate\Phpmd\PhpmdMigrator;
 use MagoMigrate\Phpstan\BridgeListing;
 use MagoMigrate\Phpstan\DeadCodeExtension;
@@ -83,6 +88,17 @@ const USAGE = <<<'TXT'
       mago-migrate parity phpcs <phpcs.xml> [--path=src]... [--workspace=.] [--phpcs=bin] [--mago=bin] [--report=PARITY.md]
           Run PHP_CodeSniffer and Mago: compare what the sniffs and the lint rules report, line by
           line, and what PHP_CodeSniffer reports before and after `mago fmt`, on a copy.
+
+      mago-migrate phpinsights <phpinsights.php> [--path=src]... [--include=vendor]... [--phpinsights=bin] [--output=mago.toml] [--report=MIGRATION.md]
+          Translate a PHP Insights configuration, its preset expanded: its sniffs, its fixers and its
+          own checks. PHP Insights reads the configuration and must be installed. For a project
+          without one, name its directory. PHP Insights, like Mago, runs in the directory of the
+          --output, or the current one.
+
+      mago-migrate parity phpinsights <phpinsights.php> [--path=src]... [--include=vendor]... [--workspace=.] [--phpinsights=bin] [--mago=bin] [--report=PARITY.md]
+          Run PHP Insights and Mago: compare what the sniffs, its own checks and the lint rules
+          report, line by line, and what PHP Insights reports for its fixers and the formatting
+          before and after `mago lint --fix` and `mago fmt`, on a copy.
 
       mago-migrate twig-cs-fixer <.twig-cs-fixer.dist.php> [--path=templates]... [--workspace=dir] [--twig-cs-fixer=bin] [--output=mago.toml] [--report=MIGRATION.md]
           Translate a Twig-CS-Fixer configuration into `mago twig:fmt` settings and `mago twig:lint`
@@ -343,6 +359,36 @@ try {
             }
             $checker = new PhpcsParityChecker(new PhpcsRunner($phpcs), executable(option($options, 'mago')) ?? binary($workspace, 'mago'));
             output(option($options, 'report'), (new MarkdownReport())->render($migration, source: $checker->check($migration, $source, $workspace)));
+
+            exit(0);
+
+        case 2 === count($positional) && 'phpinsights' === $positional[0]:
+        case 3 === count($positional) && ['parity', 'phpinsights'] === array_slice($positional, 0, 2):
+            $parity = 'parity' === $positional[0];
+            $source = executable($positional[count($positional) - 1]) ?? throw new InvalidArgumentException('No PHP Insights configuration given.');
+            $file = is_file($source) ? $source : null;
+            $output = $parity ? null : option($options, 'output');
+            $directory = match (true) {
+                $parity && isset($options['workspace']) => (string) option($options, 'workspace'),
+                null !== $output => dirname($output),
+                null === $file => $source,
+                default => '.',
+            };
+            $workspace = realpath($directory) ?: throw new InvalidArgumentException(sprintf('%s does not exist.', $directory));
+            $phpInsights = executable(option($options, 'phpinsights')) ?? binary($workspace, 'phpinsights');
+            $config = (new PhpInsightsConfigReader($phpInsights))->read($file, $workspace, $paths);
+            $includes = $options['include'] ?? ($parity && is_dir($workspace.'/vendor') ? ['vendor'] : []);
+            $migration = (new PhpInsightsMigrator())->migrate($config, basename($source), $workspace, $includes, PhpVersion::lowest($workspace.'/composer.json'), $parity ? __DIR__.'/phpinsights-extension' : 'vendor/bin/phpinsights-extension');
+            if ($parity) {
+                $checker = new PhpInsightsParityChecker(new PhpInsightsRunner($phpInsights), executable(option($options, 'mago')) ?? binary($workspace, 'mago'));
+                output(option($options, 'report'), (new MarkdownReport())->render($migration, source: $checker->check($migration, $config, $file, $workspace)));
+
+                exit(0);
+            }
+            output($output, (new ConfigWriter())->write($migration));
+            if (null !== $report = option($options, 'report')) {
+                output($report, (new MarkdownReport())->render($migration));
+            }
 
             exit(0);
 

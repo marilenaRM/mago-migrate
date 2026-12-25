@@ -118,6 +118,7 @@ final class MarkdownReport
     {
         return match (true) {
             null !== $migration->twigVersion => ['Twig-CS-Fixer', 'twig-cs-fixer fix', 'twig-cs-fixer lint'],
+            str_starts_with($migration->source, 'PHP Insights') => ['PHP Insights', 'phpinsights fix', 'phpinsights'],
             str_starts_with($migration->source, 'PHP_CodeSniffer') => ['PHP_CodeSniffer', 'phpcbf', 'phpcs'],
             default => ['PHP-CS-Fixer', 'php-cs-fixer fix', 'php-cs-fixer fix --dry-run'],
         };
@@ -128,11 +129,15 @@ final class MarkdownReport
         [$tool] = $this->commands($migration);
         $twig = null !== $migration->twigVersion;
         $markdown = \sprintf(
-            "\n### Formatting\n\nWhat %s reports for the %s the formatter takes over, on the %d files, then on a copy `%s` ran on. Mago changes %d files (%d lines added, %d removed).\n",
+            "\n### Formatting\n\nWhat %s reports for the %s, on the %d files, then on a copy `%s` ran on. Mago changes %d files (%d lines added, %d removed).\n",
             $tool,
-            $twig ? 'rules' : 'sniffs',
+            match ($tool) {
+                'Twig-CS-Fixer' => 'rules the formatter takes over',
+                'PHP Insights' => 'sniffs the formatter takes over and for every fixer',
+                default => 'sniffs the formatter takes over',
+            },
             $parity->files,
-            $twig ? 'mago twig:fmt' : 'mago fmt',
+            $twig ? 'mago twig:fmt' : ('PHP Insights' === $tool ? 'mago lint --fix` and `mago fmt' : 'mago fmt'),
             \count($parity->changedFiles),
             $parity->addedLines,
             $parity->removedLines,
@@ -148,7 +153,7 @@ final class MarkdownReport
         foreach ($migration->translations as $translation) {
             $statuses[$translation->sourceRule] = $translation->status->value;
         }
-        $markdown .= "\n| ".($twig ? 'Rule' : 'Sniff')." | Status | Before | After |\n|---|---|---|---|\n";
+        $markdown .= "\n| ".('PHP_CodeSniffer' === $tool ? 'Sniff' : 'Rule')." | Status | Before | After |\n|---|---|---|---|\n";
         foreach ($parity->formatted as $code => [$before, $after]) {
             $markdown .= \sprintf("| %s | %s | %d | %d |\n", $code, $statuses[$code], $before, \count($after));
         }
