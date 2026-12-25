@@ -38,6 +38,7 @@ final readonly class PhpInsightsMigrator
         $unsupported = [];
         $translations = [];
         $scopes = [];
+        $ignored = [];
         foreach ($config->insights as $insight) {
             $reason = null === $insight->sniff ? null : PhpcsMigrator::unsupported($insight->sniff);
             $translation = null === $reason ? $this->mapping->translate($insight, $ruleset, $rules) : null;
@@ -48,11 +49,33 @@ final readonly class PhpInsightsMigrator
                 continue;
             }
             $translations[] = $translation;
-            $scopes[] = $this->scope($insight, $workspace);
+            // A file that exists is that file only, however it is written; anything else is text to look for.
+            $excludes = [];
+            $globs = [];
+            foreach ($insight->excludes as $text) {
+                $path = str_starts_with($text, '/') ? $text : $workspace.'/'.$text;
+                if (is_file($path)) {
+                    $path = realpath($path) ?: $path;
+                    $globs[] = str_starts_with($path, $workspace.'/') ? substr($path, \strlen($workspace) + 1) : $path;
+                } elseif (PathText::isIgnored($text, $workspace)) {
+                    $ignored[$text] = $text;
+
+                    continue;
+                } else {
+                    $globs[] = PathText::toGlob($text);
+                }
+                $excludes[] = $text;
+            }
+            $scopes[] = new FileScope($excludes, $globs);
         }
 
         $texts = [];
         foreach ($config->excludes as $text) {
+            if (PathText::isIgnored($text, $workspace)) {
+                $ignored[$text] = $text;
+
+                continue;
+            }
             null === PathText::toGlob($text) ? $unsupported[] = \sprintf('The exclusion of `%s`: a regular expression Mago\'s globs cannot say.', $text) : $texts[] = $text;
         }
         $paths = array_map(static fn (string $path): string => match (true) {
@@ -82,18 +105,8 @@ final readonly class PhpInsightsMigrator
                     ? 'A build fails on issues instead.'
                     : \sprintf('The requirements (%s) are not migrated: a build fails on issues instead, and a baseline accepts those there are today.', implode(', ', array_map(static fn (string $name, int|string $value): string => '`'.$name.'` '.(\is_int($value) ? $value : var_export($value, true)), array_keys($config->requirements), $config->requirements)))),
                 PhpcsMigrator::SUPPRESSIONS,
+                ...([] === $ignored ? [] : [\sprintf('PHP Insights excludes nothing for %s, and neither does Mago: it looks for this text in paths relative to the directories it checks. Write `src/Foo`, not `./src/Foo` or an absolute path.', '`'.implode('`, `', $ignored).'`')]),
             ],
         );
-    }
-
-    private function scope(Insight $insight, string $workspace): FileScope
-    {
-        $globs = [];
-        foreach ($insight->excludes as $text) {
-            // A file that exists is that file only.
-            $globs[] = is_file($workspace.'/'.$text) ? $text : PathText::toGlob($text);
-        }
-
-        return new FileScope($insight->excludes, $globs);
     }
 }

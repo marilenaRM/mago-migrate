@@ -26,14 +26,19 @@ final readonly class PhpInsightsRunner
         // Not named *.php: PHP Insights would check it with the code.
         // Checking the dependencies needs the network, and the requirements only change the exit code.
         $configuration = $scratch.'/phpinsights-parity.config';
+        $paths = array_map(static fn (string $path): string => $path === $workspace ? $directory : $directory.'/'.SourceComparison::relative($path, $workspace), $config->paths);
+        // The configuration may name the project's files itself, with `__DIR__`: on a copy, the copy's count.
         file_put_contents($configuration, \sprintf(
-            "<?php\n\n\$config = %s;\n\$config['preset'] = %s;\n\$config['remove'][] = NunoMaduro\\PhpInsights\\Domain\\Insights\\ForbiddenSecurityIssues::class;\nunset(\$config['requirements']);\n\nreturn \$config;\n",
+            "<?php\n\n\$config = %s;\narray_walk_recursive(\$config, static function (mixed &\$value): void {\n    \$value = is_string(\$value) && str_starts_with(\$value, %s) ? %s.substr(\$value, %d) : \$value;\n});\n\$config['paths'] = %s;\n\$config['preset'] = %s;\n\$config['remove'][] = NunoMaduro\\PhpInsights\\Domain\\Insights\\ForbiddenSecurityIssues::class;\nunset(\$config['requirements']);\n\nreturn \$config;\n",
             null === $file ? '[]' : 'require '.var_export($file, true),
+            var_export($workspace.'/', true),
+            var_export($directory.'/', true),
+            \strlen($workspace) + 1,
+            var_export($paths, true),
             var_export($config->preset, true),
         ));
-        $paths = array_map(static fn (string $path): string => $path === $workspace ? $directory : $directory.'/'.SourceComparison::relative($path, $workspace), $config->paths);
         $output = $this->process->run(
-            [\PHP_BINARY, '-d', 'memory_limit=-1', $this->binary, 'analyse', '--config-path='.$configuration, '--format=json', '--no-interaction', ...(is_file($workspace.'/composer.json') ? ['--composer='.$workspace.'/composer.json'] : []), ...$paths],
+            [\PHP_BINARY, '-d', 'memory_limit=-1', $this->binary, 'analyse', '--config-path='.$configuration, '--format=json', '--no-interaction', ...(null === $config->composer ? [] : ['--composer='.$config->composer]), ...$paths],
             $directory,
             [0, 1],
         );

@@ -49,7 +49,8 @@ final class Combiner
             }
 
             $lintRules = $translation->lintRules;
-            $exact = [] !== $lintRules && [] === $scope->only && !\in_array(null, $scope->globs, true);
+            // An extension rule runs on every file.
+            $exact = [] !== $lintRules && [] === $translation->extensionCodes && [] === $scope->only && !\in_array(null, $scope->globs, true);
             foreach (array_keys($lintRules) as $rule) {
                 $exact = $exact && 1 === \count(array_unique($excludes[$rule], \SORT_REGULAR));
             }

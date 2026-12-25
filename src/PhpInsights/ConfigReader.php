@@ -41,7 +41,7 @@ final readonly class ConfigReader
             throw new \RuntimeException("PHP Insights' configuration could not be read:\n".$output);
         }
 
-        /** @var array{preset: string, insights: list<array{class: string, kind: string, code?: string, options: array<string, mixed>, defaults?: array<string, mixed>, excludes: list<string>, indent?: string|null, fixers?: array<string, array<string, mixed>>}>, paths: list<string>, commonPath: string, excludes: list<string>, requirements: array<string, int|string>, files: list<string>} $config */
+        /** @var array{preset: string, composer: string, insights: list<array{class: string, kind: string, code?: string, options: array<string, mixed>, defaults?: array<string, mixed>, excludes: list<string>, indent?: string|null, fixers?: array<string, array<string, mixed>>}>, paths: list<string>, commonPath: string, excludes: list<string>, requirements: array<string, int|string>, files: list<string>} $config */
         $config = json_decode(substr($output, $start), true, flags: \JSON_THROW_ON_ERROR);
         sort($config['files']);
 
@@ -61,7 +61,7 @@ final readonly class ConfigReader
             );
         }
 
-        return new Config($config['preset'], $insights, $config['paths'], $config['excludes'], $config['files'], $config['commonPath'], $config['requirements'], $indent);
+        return new Config($config['preset'], $insights, $config['paths'], $config['excludes'], $config['files'], $config['commonPath'], $config['requirements'], $indent, '' === $config['composer'] ? null : $config['composer']);
     }
 
     /**

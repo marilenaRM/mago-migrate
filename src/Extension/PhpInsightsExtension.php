@@ -6,10 +6,11 @@ namespace MagoMigrate\Extension;
 
 use Mago\Sdk\Extension;
 use MagoMigrate\Extension\Rule\ForbiddenDeclaration;
+use MagoMigrate\Extension\Rule\ForbiddenSuperglobal;
 use MagoMigrate\PhpInsights\Insight;
 
 /**
- * PHP Insights' own checks that Mago has no rule for: declarations it forbids.
+ * PHP Insights' own checks that Mago has no rule for: declarations and superglobals it forbids.
  */
 final class PhpInsightsExtension
 {
@@ -22,6 +23,7 @@ final class PhpInsightsExtension
     public const array CODES = [
         'ForbiddenDefineFunctions' => 'phpinsights-function',
         'ForbiddenFinalClasses' => 'phpinsights-final-class',
+        'ForbiddenGlobals' => 'phpinsights-superglobal',
         'ForbiddenNormalClasses' => 'phpinsights-normal-class',
         'ForbiddenPrivateMethods' => 'phpinsights-private-method',
         'ForbiddenSetterSniff' => 'phpinsights-setter',
@@ -51,7 +53,7 @@ final class PhpInsightsExtension
         $rules = json_decode($value, true, flags: \JSON_THROW_ON_ERROR);
         $linterRules = [];
         foreach ($rules as $name => $options) {
-            $linterRules[] = new ForbiddenDeclaration($name, $options['allowedMethodRegex'] ?? []);
+            $linterRules[] = 'ForbiddenGlobals' === $name ? new ForbiddenSuperglobal() : new ForbiddenDeclaration($name, $options['allowedMethodRegex'] ?? []);
         }
 
         return new Extension(self::IDENTIFIER, 'PHP Insights checks for Mago', '0.1.0', linterRules: $linterRules);

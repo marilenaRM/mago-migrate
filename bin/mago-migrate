@@ -378,7 +378,7 @@ try {
             $phpInsights = executable(option($options, 'phpinsights')) ?? binary($workspace, 'phpinsights');
             $config = (new PhpInsightsConfigReader($phpInsights))->read($file, $workspace, $paths);
             $includes = $options['include'] ?? ($parity && is_dir($workspace.'/vendor') ? ['vendor'] : []);
-            $migration = (new PhpInsightsMigrator())->migrate($config, basename($source), $workspace, $includes, PhpVersion::lowest($workspace.'/composer.json'), $parity ? __DIR__.'/phpinsights-extension' : 'vendor/bin/phpinsights-extension');
+            $migration = (new PhpInsightsMigrator())->migrate($config, basename($source), $workspace, $includes, PhpVersion::lowest($config->composer ?? $workspace.'/composer.json'), $parity ? __DIR__.'/phpinsights-extension' : 'vendor/bin/phpinsights-extension');
             if ($parity) {
                 $checker = new PhpInsightsParityChecker(new PhpInsightsRunner($phpInsights), executable(option($options, 'mago')) ?? binary($workspace, 'mago'));
                 output(option($options, 'report'), (new MarkdownReport())->render($migration, source: $checker->check($migration, $config, $file, $workspace)));

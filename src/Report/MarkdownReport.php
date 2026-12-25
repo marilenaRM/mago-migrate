@@ -106,7 +106,9 @@ final class MarkdownReport
         if ([] !== $rules) {
             $markdown .= $lint.' --fix '.implode(' ', [...CsFixerParityChecker::fixFlags($migration), '--only', implode(',', $rules)])."\n";
         }
-        $markdown .= $fmt."\n```\n\nTo check it, as `".$check.'` did: `'.$fmt.' --check`'.([] === $rules ? '' : ' and `'.$lint.' --only '.implode(',', $rules).'`').".\n";
+        // `--fix` has nothing to do for the extension's rules, but a check needs them.
+        $checked = [...$rules, ...$migration->extensionCodes()];
+        $markdown .= $fmt."\n```\n\nTo check it, as `".$check.'` did: `'.$fmt.' --check`'.([] === $checked ? '' : ' and `'.$lint.' --only '.implode(',', $checked).'`').".\n";
 
         return $markdown;
     }

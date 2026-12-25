@@ -17,6 +17,7 @@ final readonly class Config
      * @param string                    $commonPath   what PHP Insights takes off the files it reports
      * @param array<string, int|string> $requirements the scores a run must reach
      * @param string                    $indent       what fixers indent with
+     * @param string|null               $composer     the composer.json the preset is guessed from
      */
     public function __construct(
         public string $preset,
@@ -27,6 +28,7 @@ final readonly class Config
         public string $commonPath = '',
         public array $requirements = [],
         public string $indent = '    ',
+        public ?string $composer = null,
     ) {
     }
 }

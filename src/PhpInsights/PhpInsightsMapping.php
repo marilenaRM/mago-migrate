@@ -19,6 +19,9 @@ use MagoMigrate\Phpcs\Ruleset;
  */
 final readonly class PhpInsightsMapping
 {
+    /** PHP Insights has no warnings: some of Mago's rules default to that, which does not fail a build. */
+    private const array ERROR = ['enabled' => true, 'level' => 'Error'];
+
     public function __construct(
         private PhpcsMapping $sniffs = new PhpcsMapping(),
         private CsFixerMapping $fixers = new CsFixerMapping(),
@@ -68,12 +71,12 @@ final readonly class PhpInsightsMapping
         $name = $insight->name;
 
         return match ($name) {
-            'CyclomaticComplexityIsHigh' => new Translation($name, Status::Approximate, ['cyclomatic-complexity' => ['threshold' => $this->threshold($insight, 'maxComplexity')]], notes: ['PHP Insights also counts the `?` of nullable properties, Mago `??`.']),
-            'MethodCyclomaticComplexityIsHigh' => new Translation($name, Status::Approximate, ['cyclomatic-complexity' => ['method-threshold' => $this->threshold($insight, 'maxMethodComplexity')]], notes: ['Mago also counts `??`, and checks closures on their own.']),
+            'CyclomaticComplexityIsHigh' => new Translation($name, Status::Approximate, ['cyclomatic-complexity' => [...self::ERROR, 'threshold' => $this->threshold($insight, 'maxComplexity')]], notes: ['PHP Insights also counts the `?` of nullable properties, Mago `??`.']),
+            'MethodCyclomaticComplexityIsHigh' => new Translation($name, Status::Approximate, ['cyclomatic-complexity' => [...self::ERROR, 'method-threshold' => $this->threshold($insight, 'maxMethodComplexity')]], notes: ['Mago also counts `??`, and checks closures on their own.']),
             'ClassMethodAverageCyclomaticComplexityIsHigh' => Translation::missing($name, 'Mago has no average: `method-threshold` of `cyclomatic-complexity` limits each method.'),
-            'ForbiddenGlobals' => new Translation($name, Status::Equivalent, ['no-global' => []]),
-            'ForbiddenUsingGlobals' => new Translation($name, Status::Approximate, ['no-global' => [], 'no-request-variable' => []], notes: ['PHP Insights gives no file: parity cannot match its finding. Mago leaves the constants made with `define()` out, and the superglobals other than those of a request.']),
-            'ForbiddenDefineGlobalConstants' => new Translation($name, Status::Approximate, ['disallowed-functions' => ['functions' => ['define']]], notes: ['PHP Insights reports a file once, Mago every call.', ...([] === ($insight->options['ignore'] ?? []) ? [] : ['The names to `ignore` are not translated.'])]),
+            'ForbiddenGlobals' => new Translation($name, Status::Equivalent, ['no-global' => self::ERROR], notes: ['The superglobals are for a PHP rule of the mago-migrate PHP Insights extension.'], extensionCodes: [PhpInsightsExtension::CODES[$name]]),
+            'ForbiddenUsingGlobals' => new Translation($name, Status::Approximate, ['no-global' => self::ERROR, 'no-request-variable' => self::ERROR], notes: ['PHP Insights gives no file: parity cannot match its finding. Mago leaves the constants made with `define()` out, and the superglobals other than those of a request.']),
+            'ForbiddenDefineGlobalConstants' => new Translation($name, Status::Approximate, ['disallowed-functions' => [...self::ERROR, 'functions' => ['define']]], notes: ['PHP Insights reports a file once, Mago every call.', ...([] === ($insight->options['ignore'] ?? []) ? [] : ['The names to `ignore` are not translated.'])]),
             'ForbiddenSecurityIssues' => Translation::missing($name, 'It checks the dependencies, not the code: run `composer audit`.'),
             'SyntaxCheck' => new Translation($name, Status::Equivalent, analyzerCodes: ['parse'], notes: ['Every Mago command reports what it cannot parse.']),
             default => isset(PhpInsightsExtension::CODES[$name]) ? new Translation(

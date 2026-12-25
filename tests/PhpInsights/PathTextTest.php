@@ -22,11 +22,20 @@ final class PathTextTest extends TestCase
     public static function texts(): iterable
     {
         yield 'a name' => ['config', '**/*config*'];
-        yield 'a directory' => ['./src/Foo/', '**/*src/Foo/*'];
+        yield 'a directory' => ['src/Foo/', '**/*src/Foo/*'];
         yield 'a file' => ['src/Foo.php', '**/*src/Foo.php'];
         yield 'text between two dots' => ['.phpstorm.meta.php', '**/*.phpstorm.meta.php'];
         yield 'a regular expression' => ['#^src/(A|B)#', null];
         yield 'one with a modifier' => ['/Foo$/i', null];
+    }
+
+    public function testTextNoPathHolds(): void
+    {
+        self::assertTrue(PathText::isIgnored('./src/Foo', '/app'));
+        self::assertTrue(PathText::isIgnored('/app/src/Foo', '/app'));
+        self::assertFalse(PathText::isIgnored('src/Foo', '/app'));
+        self::assertFalse(PathText::isIgnored('/Foo', '/app'));
+        self::assertFalse(PathText::isIgnored('.phpstorm.meta.php', '/app'));
     }
 
     public function testEachPathHasItsGlobs(): void

@@ -29,12 +29,23 @@ final class PathText
             foreach (self::ALWAYS_EXCLUDED as $directory) {
                 $globs[] = $path.'/**/'.$directory.'/**';
             }
+            // Nor these files, and hidden ones.
+            $globs[] = $path.'/**/*.blade.php';
+            $globs[] = $path.'/**/.*';
             foreach ($texts as $text) {
                 $globs[] = $path.'/'.self::toGlob($text);
             }
         }
 
         return $globs;
+    }
+
+    /**
+     * Whether PHP Insights finds the text in no path: they start neither with `./` nor with the project's directory.
+     */
+    public static function isIgnored(string $text, string $workspace): bool
+    {
+        return str_starts_with($text, './') || str_starts_with($text, $workspace.'/');
     }
 
     /**
@@ -46,7 +57,6 @@ final class PathText
         if (1 === preg_match('/^([^\w\s*?\\\\]).+\1[imsxuADUnSXJr]*$/', $text) || 1 === preg_match('/[*?\[\]{}\\\\]/', $text)) {
             return null;
         }
-        $text = str_starts_with($text, './') ? substr($text, 2) : $text;
 
         return '**/*'.$text.(str_ends_with($text, '.php') ? '' : '*');
     }

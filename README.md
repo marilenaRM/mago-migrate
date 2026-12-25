@@ -679,7 +679,7 @@ Its own checks:
 | Check | Mago |
 |---|---|
 | `CyclomaticComplexityIsHigh`, `MethodCyclomaticComplexityIsHigh` | `cyclomatic-complexity`, approximate |
-| `ForbiddenGlobals` | `no-global` |
+| `ForbiddenGlobals` | `no-global`, and the PHP Insights extension for the superglobals |
 | `ForbiddenUsingGlobals` | `no-global` and `no-request-variable`, approximate |
 | `ForbiddenDefineGlobalConstants` | `disallowed-functions` with `define`, approximate |
 | `ForbiddenNormalClasses`, `ForbiddenFinalClasses`, `ForbiddenTraits`, `ForbiddenSetterSniff` | mago-migrate's PHP Insights extension |
@@ -696,8 +696,9 @@ use it.
 - **`exclude`** is text looked for anywhere in a path: `config` also leaves out `src/app-config.php`. The
   generated globs do the same. They start at each checked path, as Mago matches a glob against the absolute
   path too: with `**/*var*`, a project under `/var/www` would have no file left. PHP Insights never reads
-  directories named `vendor`, `test` or `tests`; the globs leave them out too.
-- **`exclude` of one check** goes to its lint rule. The formatter and the extension check these files too.
+  directories named `vendor`, `test` or `tests`, `*.blade.php` and hidden files; the globs leave them out too.
+  An entry starting with `./`, or an absolute path, excludes nothing in PHP Insights: the report lists them.
+- **`exclude` of one check** goes to its lint rule; it may name a file in any way. The formatter and the extension check these files too.
 - Checks of the project's own are listed, not migrated.
 
 ### What the parity run found on Kimai

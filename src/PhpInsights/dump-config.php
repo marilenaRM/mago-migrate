@@ -9,8 +9,11 @@ declare(strict_types=1);
  * Usage: php dump-config.php <Composer's autoload.php> <configuration file, or an empty string> <composer.json, or an empty string> [<path>...]
  */
 
+use NunoMaduro\PhpInsights\Application\Composer;
 use NunoMaduro\PhpInsights\Application\ConfigResolver;
 use NunoMaduro\PhpInsights\Application\Console\Definitions\AnalyseDefinition;
+use NunoMaduro\PhpInsights\Application\Console\Formatters\PathShortener;
+use NunoMaduro\PhpInsights\Application\PathResolver;
 use NunoMaduro\PhpInsights\Domain\Contracts\HasInsights;
 use NunoMaduro\PhpInsights\Domain\Kernel;
 use NunoMaduro\PhpInsights\Domain\MetricsFinder;
@@ -99,16 +102,24 @@ foreach (MetricsFinder::find() as $metricClass) {
     }
 }
 
+// PHP Insights runs in this directory: `paths` in the configuration may be relative.
+$paths = array_map(static fn (string $path): string => realpath($path) ?: $path, array_values($config->getPaths()));
+if ('' === $composer) {
+    // As ConfigResolver does.
+    $composer = realpath(rtrim(PathResolver::resolve($input)[0], '/').'/composer.json') ?: '';
+}
+
 $files = [];
 foreach ((new LocalFilesRepository(new Finder()))->within($config->getPaths(), $config->getExcludes())->getFiles() as $found) {
     $files[] = realpath($found->getPathname()) ?: $found->getPathname();
 }
 
 echo json_encode([
-    'preset' => $settings['preset'] ?? ConfigResolver::guess('' === $composer ? new NunoMaduro\PhpInsights\Application\Composer([]) : NunoMaduro\PhpInsights\Application\Composer::fromPath($composer)),
+    'preset' => $settings['preset'] ?? ConfigResolver::guess('' === $composer ? new Composer([]) : Composer::fromPath($composer)),
     'insights' => array_values($insights),
-    'paths' => array_map(static fn (string $path): string => realpath($path) ?: $path, array_values($config->getPaths())),
-    'commonPath' => $config->getCommonPath(),
+    'composer' => $composer,
+    'paths' => $paths,
+    'commonPath' => PathShortener::extractCommonPath($paths),
     'excludes' => array_values($config->getExcludes()),
     'requirements' => (object) array_filter((array) ($settings['requirements'] ?? [])),
     'files' => array_values(array_unique($files)),
